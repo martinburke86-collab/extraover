@@ -16,7 +16,7 @@ async function complianceCheck(subId: string, projectId: string) {
   const today = new Date().toISOString().slice(0, 10)
   if (sub.tax_clearance_expiry && String(sub.tax_clearance_expiry) < today) {
     return { ok: false as const, status: 409,
-      error: `Blocked: ${sub.name}'s tax clearance expired ${sub.tax_clearance_expiry}. Update it on the register before certifying or paying.` }
+      error: `${sub.name}'s tax clearance expired ${sub.tax_clearance_expiry}. Update it on the register first.` }
   }
   const insWarning = sub.insurance_expiry && String(sub.insurance_expiry) < today
     ? `${sub.name}'s insurance expired ${sub.insurance_expiry} — proceeding, but chase the renewal.` : null

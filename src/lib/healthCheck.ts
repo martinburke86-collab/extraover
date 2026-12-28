@@ -72,7 +72,7 @@ export function runHealthChecks(
     issues.push({
       id: 'no-budgets-at-all', severity: 'warning',
       title: 'No element budgets set',
-      detail: 'Budget vs EFC comparison is unavailable. Add budgets in Settings or the setup wizard.',
+      detail: 'Add element budgets in Settings to compare budget against EFC.',
       href: 'settings',
     })
   }
@@ -93,7 +93,7 @@ export function runHealthChecks(
     issues.push({
       id: 'no-claims', severity: 'warning',
       title: 'No cumulative claim entered',
-      detail: 'Value / Claims sheet has no data. Cash position and over/under claim cannot be calculated.',
+      detail: 'Enter the claim on Value / Claims to calculate cash and over/under claim.',
       href: 'value',
     })
   }
@@ -139,7 +139,7 @@ export function runHealthChecks(
     issues.push({
       id: 'efc-below-ctd', severity: 'error',
       title: `EFC is below cost to date on ${impossibleTrades.length} element${impossibleTrades.length > 1 ? 's' : ''}`,
-      detail: impossibleTrades.slice(0, 3).map(t => t.trade).join(', ') + (impossibleTrades.length > 3 ? ` +${impossibleTrades.length - 3} more` : '') + '. A final cost cannot be less than cost already incurred, review the forecast method or hard key.',
+      detail: impossibleTrades.slice(0, 3).map(t => t.trade).join(', ') + (impossibleTrades.length > 3 ? ` +${impossibleTrades.length - 3} more` : '') + '. Check the forecast method or hard key.',
       href: 'forecast',
     })
   }
@@ -152,7 +152,7 @@ export function runHealthChecks(
     issues.push({
       id: 'vars-uncoded-cost', severity: 'warning',
       title: `${uncodedApproved.length} approved variation${uncodedApproved.length > 1 ? 's have' : ' has'} no coded cost`,
-      detail: uncodedApproved.slice(0, 4).map(v => v.ref).join(', ') + ` carry €${Math.round(est).toLocaleString('en-IE')} of estimated cost that is not tagged to any cost, committed or forecast line, so the outturn may be understated. Tag the lines to the VO on the input sheets.`,
+      detail: uncodedApproved.slice(0, 4).map(v => v.ref).join(', ') + ` carry €${Math.round(est).toLocaleString('en-IE')} estimated cost with no coded lines, so EFC may be understated. Code lines to the VO.`,
       href: 'variations',
     })
   }
@@ -175,7 +175,7 @@ export function runHealthChecks(
     issues.push({
       id: 'prelims-not-linked', severity: 'warning',
       title: 'Preliminaries element is not driven by the prelims sheet',
-      detail: `The prelims detail projects €${Math.round(extras.prelims.detailPFC).toLocaleString('en-IE')} final cost, but the Preliminaries element uses the '${extras.prelims.tradeMethod}' forecast method, so the two can diverge. Set the element's forecast method to 'prelims' so the detail sheet is the single source.`,
+      detail: `The prelims sheet projects €${Math.round(extras.prelims.detailPFC).toLocaleString('en-IE')}, but Preliminaries uses the '${extras.prelims.tradeMethod}' method. Set its forecast method to 'prelims'.`,
       href: 'prelims',
     })
   }
@@ -194,8 +194,8 @@ export function runHealthChecks(
     issues.push({
       id: 'prelims-sheet-only-cost', severity: 'error',
       title: `${eur(ctd + committed)} of prelims cost is on the prelims sheet only`,
-      detail: `${codeList(sheetOnly)} ${sheetOnly.length > 1 ? 'hold' : 'holds'} ${eur(ctd)} cost to date and ${eur(committed)} committed typed on the prelims sheet that is not on the Cost to Date or Committed lines, so it is missing from Cost to Date and the Preliminaries EFC. Use 'Post to Cost to Date' on the prelims sheet to move it onto the lines.`
-        + (uncoded > 0 ? ` ${uncoded} item${uncoded > 1 ? 's need' : ' needs'} a valid cost code first.` : ''),
+      detail: `${codeList(sheetOnly)} ${sheetOnly.length > 1 ? 'hold' : 'holds'} ${eur(ctd)} to date and ${eur(committed)} committed. Use 'Post to Cost to Date'.`
+        + (uncoded > 0 ? ` Code ${uncoded} item${uncoded > 1 ? 's' : ''} first.` : ''),
       href: 'prelims',
     })
   }
@@ -207,7 +207,7 @@ export function runHealthChecks(
     issues.push({
       id: 'prelims-code-not-on-sheet', severity: 'warning',
       title: `${eur(amt)} of Preliminaries cost is on codes with no prelims sheet item`,
-      detail: `${codeList(unlisted)} ${unlisted.length > 1 ? 'carry' : 'carries'} cost to date or committed on the Preliminaries element with no item on the prelims sheet, so nothing forecasts the remaining spend. Add an item for each code, or recode the lines.`,
+      detail: `${codeList(unlisted)} ${unlisted.length > 1 ? 'carry' : 'carries'} cost with no prelims sheet item, so nothing forecasts the rest. Add an item per code.`,
       href: 'prelims',
     })
   }
@@ -218,7 +218,7 @@ export function runHealthChecks(
       id: 'prelims-code-other-element', severity: 'warning',
       title: `${otherElement.length} prelims sheet code${otherElement.length > 1 ? 's belong' : ' belongs'} to another element`,
       detail: otherElement.slice(0, 4).map(x => `${x.code} (${x.trade}, ${eur(x.ctd + x.committed)})`).join(', ')
-        + `. ${otherElement.length > 1 ? 'Their' : 'Its'} cost shows on the prelims sheet but counts in the other element, so the sheet will not tie to the Preliminaries EFC. Correct the item's cost code or the code's element.`,
+        + `. ${otherElement.length > 1 ? 'Their' : 'Its'} cost counts in that element, not Preliminaries. Fix the item's cost code or the code's element.`,
       href: 'prelims',
     })
   }
@@ -250,7 +250,7 @@ export function runHealthChecks(
     issues.push({
       id: 'no-gifa', severity: 'info',
       title: 'GIFA not set',
-      detail: 'Gross Internal Floor Area is needed for cost per m² analysis. Add it in Settings.',
+      detail: 'Add the GIFA in Settings to see cost per m².',
       href: 'settings',
     })
   }
@@ -259,7 +259,7 @@ export function runHealthChecks(
     issues.push({
       id: 'no-locked-periods', severity: 'info',
       title: 'No periods locked yet',
-      detail: 'Lock the current period at month end to start building period history and comparisons.',
+      detail: 'Lock the period at month end to build period history.',
       href: 'periods',
     })
   }

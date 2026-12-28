@@ -117,7 +117,7 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <PageHeader title="Committed Costs Register" subtitle="Remaining commitment \u2014 reduce each line as costs are invoiced. EFC = Cost to Date + Committed + Uncommitted"
+      <PageHeader title="Committed Costs Register" subtitle="Remaining commitment. Reduce each line as costs are invoiced. EFC = Cost to Date + Committed + Uncommitted"
         actions={
           <div className="flex items-center gap-2">
             <button onClick={() => setShowUpload(true)}
@@ -180,7 +180,7 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
               <th style={{ width: 60,  textAlign: 'center' }}>Unit</th>
               <th style={{ width: 120, textAlign: 'right' }}>Unit rate</th>
               <th style={{ width: 130, textAlign: 'right' }}>Total</th>
-              <th style={{ width: 90, textAlign: 'center' }} title="Tag this order to a variation. Tagged lines drive the Coded cost column on the Variations register.">VO</th>
+              <th style={{ width: 90, textAlign: 'center' }} title="Variation this order is coded to">VO</th>
               <th style={{ width: 40 }}></th>
             </tr>
           </thead>

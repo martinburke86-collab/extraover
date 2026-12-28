@@ -81,7 +81,7 @@ export default async function ChecksPage({ params }: { params: { id: string } })
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
         title="Data Quality Checks"
-        subtitle={`${oks} passing · ${warnings} warnings · ${errors} errors — refreshes on every load`}
+        subtitle={`${oks} passing · ${warnings} warnings · ${errors} errors`}
         actions={
           <div className={clx('px-3 py-1.5 rounded-md text-sm font-bold flex items-center gap-2',
             overall === 'ok' ? 'bg-green-50 text-green-700' : overall === 'error' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'

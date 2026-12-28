@@ -87,7 +87,7 @@ for them, and add a health check when two sources can drift.
 ### 5. Release discipline
 Every release that goes to main:
 - Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v52`) to the next number.
+  `ExtraOver v53`) to the next number.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 
@@ -105,6 +105,9 @@ Every release that goes to main:
   bordered bold total rows. Primary button solid blue, secondary white.
 - No em dashes anywhere: UI copy, code comments, release notes, commits,
   PDFs. Use commas or a plain hyphen.
+- UI text is shown, not explained. Word limits: toast 12, confirm 16 (the
+  consequence only), tooltip 8, hint or empty state 20, error 12,
+  placeholder 6. No "please", "simply" or exclamation marks.
 
 ## Other conventions
 

@@ -158,7 +158,7 @@ export default function UsersClient({ users: initial, projects, currentUserId }:
               </div>
             </div>
             <div style={{ fontSize: 12, color: '#5b626e', marginBottom: 12, background: '#f8f9fb', padding: '8px 12px', borderRadius: 6 }}>
-              Share these credentials directly with the user. They can change their password after signing in.
+              Send these to the user. They can change the password once signed in.
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={createUser} disabled={saving}
@@ -206,7 +206,7 @@ export default function UsersClient({ users: initial, projects, currentUserId }:
                       </div>
                     )}
                     {u.globalRole === 'user' && u.projects.length === 0 && (
-                      <div style={{ fontSize: 11, color: '#f59e0b', marginTop: 3 }}>⚠ No project assignments — user cannot access any projects</div>
+                      <div style={{ fontSize: 11, color: '#f59e0b', marginTop: 3 }}>⚠ No project access</div>
                     )}
                   </div>
 
@@ -248,7 +248,7 @@ export default function UsersClient({ users: initial, projects, currentUserId }:
                 {isExpanded && u.globalRole !== 'owner' && (
                   <div style={{ borderTop: '0.5px solid #e7e9ee', padding: '14px 18px', background: '#f8f9fb' }}>
                     <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 10 }}>
-                      Project access — select a role for each project, or leave blank to deny access
+                      Project access: pick a role per project, or leave blank for none
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 8 }}>
                       {projects.map(p => {
@@ -276,7 +276,7 @@ export default function UsersClient({ users: initial, projects, currentUserId }:
 
                 {isExpanded && u.globalRole === 'owner' && (
                   <div style={{ borderTop: '0.5px solid #e7e9ee', padding: '12px 18px', background: '#eef2ff', fontSize: 13, color: '#1a45c0' }}>
-                    Owners have full access to all projects — no per-project assignments needed.
+                    Owners can access every project.
                   </div>
                 )}
               </div>

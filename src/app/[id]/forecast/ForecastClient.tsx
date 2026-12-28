@@ -165,7 +165,7 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
         <td className="px-2 py-1.5">
           <select value={(form as any).variation_id ?? ''}
             onChange={e => setForm(p => ({ ...p, variation_id: e.target.value || null } as any))}
-            title="Tag this forecast line to a variation"
+            title="Variation this line is coded to"
             className="border rounded px-1.5 py-1 text-xs focus:outline-none w-20">
             <option value="">{'\u2013'}</option>
             {variations.map(v => <option key={v.id} value={v.id}>{v.ref}</option>)}
@@ -256,7 +256,7 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
             <td className="px-2 py-1.5 text-center">
               {l.variation_ref
                 ? <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: '#e7f6ee', color: '#0a6e44' }}
-                    title="Tagged to a variation, edit via the pencil">{l.variation_ref}</span>
+                    title="Coded to a variation. Edit with the pencil.">{l.variation_ref}</span>
                 : <span className="text-xs text-gray-300">{'\u2013'}</span>}
             </td>
             <td className="px-3 py-1.5 text-xs text-gray-400 max-w-[140px]">

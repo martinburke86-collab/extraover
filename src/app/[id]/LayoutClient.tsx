@@ -122,7 +122,7 @@ function SidebarContents({
       a.click()
       URL.revokeObjectURL(url)
     } catch {
-      alert('The backup could not be downloaded. Please try again.')
+      alert('Backup download failed. Try again.')
     } finally { setBackingUp(false) }
   }
 
@@ -209,7 +209,7 @@ function SidebarContents({
 
         {role !== 'viewer' && (
           <button onClick={downloadBackup} disabled={backingUp}
-            title="Every row of this project as a file you can keep. Restore it from the portfolio page as a new project."
+            title="Save this project as a backup file"
             className="w-full text-center text-[11px] font-medium text-primary hover:underline disabled:opacity-50">
             {backingUp ? 'Preparing backup...' : 'Download project backup'}
           </button>
@@ -245,7 +245,7 @@ function SidebarContents({
         )}
 
         <div className="text-[10px] text-slate-400 text-center pb-0.5 select-none">
-          ExtraOver v52
+          ExtraOver v53
         </div>
       </div>
     </div>

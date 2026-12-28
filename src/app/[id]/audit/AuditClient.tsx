@@ -182,7 +182,7 @@ export default function AuditClient({ entries, projectId }: { entries: Entry[]; 
       </div>
 
       <div className="bg-surface-container-low border-t px-6 py-2 text-[11px] text-on-surface-variant flex-shrink-0">
-        Audit log is append-only. Entries cannot be edited or deleted. Logs are retained indefinitely.
+        Audit entries can't be edited or deleted.
       </div>
     </div>
   )

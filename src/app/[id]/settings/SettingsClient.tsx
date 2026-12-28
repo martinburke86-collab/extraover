@@ -229,7 +229,7 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
   }
 
   async function lockPeriod() {
-    if (!confirm('Lock this period and save snapshot? This will set previous period values for movement tracking.')) return
+    if (!confirm('Lock this period and save a snapshot?')) return
     setLocking(true)
     await fetch(`/api/projects/${projectId}/periods/lock`, {
       method: 'POST',
@@ -275,7 +275,7 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
         title="Project Settings"
-        subtitle="Control sheet — all values feed the workbook"
+        subtitle="Values here feed every sheet"
         actions={
           <div className="flex items-center gap-2">
             <button onClick={lockPeriod} disabled={locking}
@@ -341,7 +341,7 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
 
           {/* GIFA */}
           <div className="bg-white rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden">
-            <div className="bg-[#3a6b4a] px-5 py-3 text-white font-bold text-sm">GIFA — GROSS INTERNAL FLOOR AREA</div>
+            <div className="bg-[#3a6b4a] px-5 py-3 text-white font-bold text-sm">GROSS INTERNAL FLOOR AREA (GIFA)</div>
             <div className="p-5 grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wide mb-1">GIFA (m²)</label>
@@ -376,7 +376,7 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
           <div className="bg-white rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden">
             <div className="bg-[#1A3A7A] px-5 py-3 text-white font-bold text-sm">TRADES / ELEMENTS</div>
             <div className="p-5">
-              <p className="text-xs text-on-surface-variant mb-3">Trade names are used as the primary grouping key. They must match the 'trade' field on Cost Codes exactly.</p>
+              <p className="text-xs text-on-surface-variant mb-3">Names must match the trade on each cost code exactly.</p>
               <div className="space-y-2">
                 {trades.map(t => (
                   <div key={t.id} className="flex items-center gap-3 bg-surface-container-low rounded-lg px-3 py-2">
@@ -394,17 +394,17 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
           <div className="bg-white rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden">
             <div className="px-5 py-3 font-bold text-sm bg-tertiary-container text-on-tertiary-container px-5 py-3 font-black text-xs uppercase tracking-widest">TRADE BUDGETS &amp; FORECAST METHOD</div>
             <div className="p-5">
-              <p className="text-xs text-on-surface-variant mb-3">Set the budget for each trade. This drives the <strong>Budget Remaining</strong> EFC calculation on CVR Trade (EFC = CTD + Committed + max(0, Budget − CTD − Committed)).</p>
+              <p className="text-xs text-on-surface-variant mb-3">Budgets drive the <strong>Budget Remaining</strong> EFC on CVR Trade.</p>
               <TradeBudgets projectId={projectId} />
             </div>
           </div>
 
           {/* Terminology */}
           <div className="bg-white rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden">
-            <div className="px-5 py-3 font-bold text-sm bg-[#3a4a6a] text-white font-black text-xs uppercase tracking-widest">Terminology — rename labels for this project</div>
+            <div className="px-5 py-3 font-bold text-sm bg-[#3a4a6a] text-white font-black text-xs uppercase tracking-widest">Terminology: rename labels</div>
             <div className="p-5">
               <p className="text-xs text-on-surface-variant mb-4">
-                Change how key terms appear throughout this project. Useful if your client uses different language (e.g. "Change Orders" instead of "Variations").
+                Rename key terms to match your client's language.
               </p>
               <div className="grid grid-cols-2 gap-4">
                 {([
@@ -431,7 +431,7 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
                 <Save size={13} /> {termsSaving ? 'Saving…' : 'Save Terminology'}
               </button>
               <p className="text-[10px] text-on-surface-variant mt-2">
-                Changes apply to sidebar labels, page titles, and section headings across this project.
+                Applies to sidebar labels, page titles and headings.
               </p>
             </div>
           </div>
@@ -439,9 +439,9 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
           {/* Global Settings */}
           {canEditGlobal && (
           <div className="bg-white rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden">
-            <div className="px-5 py-3 font-bold text-sm bg-primary text-on-primary px-5 py-3 font-black text-xs uppercase tracking-widest">GLOBAL SETTINGS — Elements, Trades & Cost Codes</div>
+            <div className="px-5 py-3 font-bold text-sm bg-primary text-on-primary px-5 py-3 font-black text-xs uppercase tracking-widest">Global lists: Elements and Trades</div>
             <div className="p-5">
-              <p className="text-xs text-on-surface-variant mb-4">These lists are shared across all projects. They populate the dropdown options in the Rate/Quantity Breakdown pane.</p>
+              <p className="text-xs text-on-surface-variant mb-4">Shared across all projects. Used in the breakdown pane dropdowns.</p>
               <div className="grid grid-cols-2 gap-4">
                 <GlobalList title="Elements" endpoint="/api/global/elements" colour="#2d6a1c" />
                 <GlobalList title="Trades / Disciplines" endpoint="/api/global/trades" colour="#5b626e" />
@@ -453,14 +453,14 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
           {/* Lock Period instructions */}
           <div className="bg-[#FFF2CC] border border-[#b6740a] rounded-xl p-5">
             <div className="font-bold text-[#7F4500] text-sm mb-2 flex items-center gap-2">
-              <Lock size={14} /> End of Month — Lock Period Procedure
+              <Lock size={14} /> Month-end lock procedure
             </div>
             <ol className="text-xs text-[#7F4500] space-y-1.5 list-decimal list-inside">
               <li>Update Cost to Date, Committed and Forecast with final month figures</li>
               <li>Update the Value sheet with latest application and certificate amounts</li>
-              <li>Review the CVR Dashboard and Checks page — resolve all ✖ issues</li>
-              <li>Click <strong>Lock Period</strong> above — this saves a snapshot of current P/L, EFC and KPIs as "Previous Period" data</li>
-              <li>The movement columns on the Dashboard and CVR Trade will now show changes vs the locked snapshot</li>
+              <li>Resolve all ✖ issues on the Dashboard and Checks page</li>
+              <li>Click <strong>Lock Period</strong> above to snapshot P/L, EFC and KPIs</li>
+              <li>Movement columns then compare against that snapshot</li>
             </ol>
           </div>
 
@@ -469,14 +469,14 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
             <div className="bg-red-50 px-5 py-3 flex items-center justify-between">
               <div>
                 <div className="text-sm font-bold text-red-700">Danger zone</div>
-                <div className="text-xs text-red-500 mt-0.5">Irreversible actions — proceed with caution</div>
+                <div className="text-xs text-red-500 mt-0.5">These actions can't be undone</div>
               </div>
             </div>
             <div className="p-5 bg-white flex items-center justify-between gap-4">
               <div>
                 <div className="text-sm font-semibold text-red-800">Delete this project</div>
                 <div className="text-xs text-slate-500 mt-1">
-                  Permanently removes the project and all associated data — CVR, costs, variations, cashflow, audit log. Cannot be undone.
+                  Deletes the project and all its data. Can't be undone.
                 </div>
               </div>
               <button

@@ -193,7 +193,7 @@ export default function ValueClient({ vp, proj, projectId }: Props) {
 
         </div>
         <p className="text-[11px] text-gray-400 mt-4">
-          Click into any yellow cell to edit. Tab / Enter / Arrow keys to navigate. Click Save Changes to persist.
+          Edit the blue cells (Tab, Enter or arrow keys to move), then click Save Changes.
         </p>
       </div>
 

@@ -34,7 +34,7 @@ export default function RestoreBackupButton({ className = '' }: { className?: st
       <input ref={input} type="file" accept=".json,application/json" className="hidden"
         onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) restore(f) }} />
       <button onClick={() => input.current?.click()} disabled={busy}
-        title="Restore a project backup file as a new project. Existing projects are not changed."
+        title="Restore a backup as a new project"
         className="text-xs font-medium px-3.5 py-1.5 rounded-md bg-surface text-primary border border-primary-fixed-dim hover:bg-primary-container disabled:opacity-50 transition-colors">
         {busy ? 'Restoring...' : 'Restore backup'}
       </button>

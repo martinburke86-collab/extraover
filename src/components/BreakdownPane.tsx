@@ -328,7 +328,7 @@ export default function BreakdownPane({
           <div className="text-xs text-gray-500">
             {rows.length > 0
               ? `${rows.length} rows · Total will replace the current cell value`
-              : 'No rows — the current hard-keyed value will be kept'}
+              : 'No rows. The current value is kept.'}
           </div>
           <div className="flex items-center gap-2">
             <button onClick={onClose}

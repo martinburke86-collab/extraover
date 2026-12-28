@@ -80,7 +80,7 @@ export default function UploadModal({ projectId, type, onClose }: Props) {
 
   function handleFile(f: File) {
     if (!f.name.match(/\.(xlsx|xls|csv)$/i)) {
-      alert('Please upload an Excel (.xlsx / .xls) or CSV file')
+      alert('Upload an Excel (.xlsx, .xls) or CSV file.')
       return
     }
     setFile(f)

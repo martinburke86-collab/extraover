@@ -209,7 +209,7 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
       </div>
 
       <div className="flex-shrink-0 bg-white border-t px-6 py-2 text-[10px] text-on-surface-variant">
-        Tab / Arrow keys to navigate · Enter to edit · Category column removed — use trade grouping instead
+        Tab or arrow keys to move · Enter to edit
       </div>
 
       {showUpload && <UploadModal projectId={projectId} type="cost-codes" onClose={() => { setShowUpload(false); start(() => router.refresh()) }} />}

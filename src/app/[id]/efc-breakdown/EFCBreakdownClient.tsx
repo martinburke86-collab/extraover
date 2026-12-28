@@ -404,7 +404,7 @@ export default function EFCBreakdownClient({ lines, projectId }: { lines: Line[]
 
       {/* Footer note */}
       <div className="bg-surface-container-low border-t px-6 py-2 text-[11px] text-on-surface-variant flex-shrink-0">
-        EFC = Cost to Date + Committed (excl. Cancelled) + Forecast to Complete · All values from live data · Edit in CTD, Committed, and Forecast sheets
+        EFC = Cost to Date + Committed (excl. cancelled) + Forecast to Complete · Edit on the CTD, Committed and Forecast sheets
       </div>
     </div>
   )

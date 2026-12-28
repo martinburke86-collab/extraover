@@ -204,7 +204,7 @@ export default function PeriodsClient({
             <div className="text-xs text-[#8b93a1]">Running checks…</div>
           ) : gateIssues.length === 0 ? (
             <div className="text-xs font-semibold" style={{ color: '#0a6e44' }}>
-              ✓ All checks passed — this period is clean to lock.
+              ✓ All checks passed. Ready to lock.
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -224,7 +224,7 @@ export default function PeriodsClient({
               {gateErrors.length > 0 && (
                 <label className="flex items-center gap-2 text-xs text-[#5b626e] pt-1.5 cursor-pointer select-none">
                   <input type="checkbox" checked={gateOverride} onChange={e => setGateOverride(e.target.checked)} />
-                  Lock anyway — I understand the snapshot will preserve these issues
+                  Lock anyway, keeping these issues in the snapshot
                 </label>
               )}
             </div>
@@ -372,7 +372,7 @@ export default function PeriodsClient({
       {/* Footer note */}
       <div className="bg-surface-container-low border-t px-6 py-2 text-[11px] text-on-surface-variant flex items-center gap-2 flex-shrink-0 flex-shrink-0">
         <span className="material-symbols-outlined" style={{ fontSize: 13 }}>info</span>
-        Lock & Roll snapshots current KPIs, marks the period as locked, and opens a new current period. Values cannot be edited after locking.
+        Locking saves a snapshot and opens a new period. Locked periods can't be edited.
       </div>
     </div>
   )

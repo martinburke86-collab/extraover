@@ -664,7 +664,7 @@ export function CVRReport({ project, periodLabel, kpis, trades, prelims, variati
   variations: any[]; generatedAt: string
 }) {
   return (
-    <Document title={`CVR Report — ${project.name}`} author="ExtraOver">
+    <Document title={`CVR Report - ${project.name}`} author="ExtraOver">
       <CoverPage    project={project} kpis={kpis} period={periodLabel} generated={generatedAt} />
       <SummaryPage  project={project} kpis={kpis} period={periodLabel} generated={generatedAt} />
       <TradePage    project={project} trades={trades} period={periodLabel} generated={generatedAt} />

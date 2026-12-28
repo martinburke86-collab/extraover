@@ -102,7 +102,7 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
   async function postSheetOnly() {
     const ctd = sheetOnly.reduce((s, x) => s + x.ctd, 0)
     const committed = sheetOnly.reduce((s, x) => s + x.committed, 0)
-    if (!confirm(`Post ${fmt(ctd)} cost to date and ${fmt(committed)} committed from this sheet onto the Cost to Date and Committed lines?\n\nOne line per cost code is added in the current period, noted "Moved from prelims sheet". The figures typed on the sheet are then cleared.`)) return
+    if (!confirm(`Move ${fmt(ctd)} to date and ${fmt(committed)} committed onto the Cost to Date and Committed lines?`)) return
     setPosting(true)
     await fetch(`/api/projects/${projectId}/prelims/convert`, { method: 'POST' })
     await refreshDerived()
@@ -111,7 +111,7 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
   }
 
   async function loadTemplate() {
-    if (!confirm('Load the standard PR100–PR900 prelims template?\n\nThis will add 233 standard items (Management, Site Establishment, Security, Safety, Plant, etc.) to this project, each with its own PR cost code, and add those codes to the cost code register.')) return
+    if (!confirm('Load the standard prelims template? Adds 233 items, each with its own PR cost code.')) return
     setTplLoad(true)
     await fetch(`/api/projects/${projectId}/prelims-template`, { method: 'POST' })
     await reloadItems()
@@ -277,11 +277,10 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
         <div className="flex-shrink-0 border-b px-6 py-2.5 flex items-center gap-4 text-xs" style={{ background: '#FEF3C7', color: '#92400e' }}>
           <div className="flex-1">
             <span className="font-bold" style={{ color: '#b6740a' }}>
-              {fmt(sheetOnly.reduce((s, x) => s + x.ctd + x.committed, 0))} typed on this sheet is not on Cost to Date or Committed.
+              {fmt(sheetOnly.reduce((s, x) => s + x.ctd + x.committed, 0))} typed here is missing from the dashboard.
             </span>{' '}
-            Cost to date and committed on this sheet now come from the lines on each cost code, so this amount is missing from the
-            dashboard until it is posted ({sheetOnly.slice(0, 5).map(x => x.code ?? `${x.description}, no code`).join('; ')}{sheetOnly.length > 5 ? ` +${sheetOnly.length - 5} more` : ''}).
-            {sheetOnly.some(x => !x.postable) && ' Items without a valid cost code need one before they can be posted.'}
+            Codes: {sheetOnly.slice(0, 5).map(x => x.code ?? `${x.description}, no code`).join('; ')}{sheetOnly.length > 5 ? ` +${sheetOnly.length - 5} more` : ''}.
+            {sheetOnly.some(x => !x.postable) && ' Give uncoded items a cost code first.'}
           </div>
           {sheetOnly.some(x => x.postable) && (
             <button onClick={postSheetOnly} disabled={posting}
@@ -491,11 +490,11 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
 
                       {/* CTD and Committed: read-only, from the lines on this cost code */}
                       <td className="px-3 py-1.5 text-right tabular-nums text-xs text-gray-600"
-                        title="From Cost to Date lines on this cost code">
+                        title="From Cost to Date lines">
                         {item.ctd ? item.ctd.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'}
                       </td>
                       <td className="px-3 py-1.5 text-right tabular-nums text-xs text-gray-600"
-                        title="From Committed lines on this cost code">
+                        title="From Committed lines">
                         {item.committed ? item.committed.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'}
                       </td>
 
@@ -630,8 +629,8 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
       </div>
 
       <div className="flex-shrink-0 bg-white border-t px-6 py-2 flex items-center gap-6 text-[10px] text-gray-400">
-        <span>Click a cell to edit · Tab/↑↓←→ to navigate · Enter to move down</span>
-        <span>CTD and Committed from the lines on each cost code&nbsp;&nbsp;|&nbsp;&nbsp;Uncommitted = Qty × Rate × Remaining Weeks × Util%&nbsp;&nbsp;|&nbsp;&nbsp;Proj Final Cost = CTD + Committed + Uncommitted</span>
+        <span>Tab or arrows to move · Enter moves down</span>
+        <span>Uncommitted = Qty × Rate × Weeks left × Util%&nbsp;&nbsp;|&nbsp;&nbsp;Proj Final Cost = CTD + Committed + Uncommitted</span>
       </div>
 
       {showUpload && (

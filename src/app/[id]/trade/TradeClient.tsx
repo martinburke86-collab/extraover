@@ -229,7 +229,7 @@ export default function TradeClient({ trades, projectId }: Props) {
       </div>
 
       <div className="px-6 py-2 bg-surface-container-low border-t text-[10px] text-on-surface-variant flex-shrink-0">
-        Yellow cells are editable · Tab / Enter / Arrow keys to navigate · Changes save automatically
+        Blue cells are editable · Tab, Enter or arrow keys to move · Saves automatically
       </div>
     </div>
   )
