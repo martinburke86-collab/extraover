@@ -8,6 +8,9 @@ and value, so treat every change as a production change.
 
 - Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind, raw `@libsql/client` SQL.
   Prisma is installed but bypassed, do not introduce it.
+- `xlsx` is SheetJS 0.20.3 from the npm repackage `@e965/xlsx`, as SheetJS does
+  not publish fixes to npm. `npm audit` does not match `xlsx` advisories to it,
+  so check SheetJS releases by hand.
 - Local dev uses `cvr.db` (SQLite file). Production uses Turso when
   `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set (see `src/lib/db.ts`).
 - Vercel deploys automatically on every push to `main`. A push to main is a

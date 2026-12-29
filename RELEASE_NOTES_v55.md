@@ -9,7 +9,9 @@ about to end.
   v54 and v55: every figure, page and Excel cell matched
 - Pages now reload their figures each time you open them from the sidebar.
   Before, a page could show figures up to 30 seconds old
-- Security updates to supporting packages
+- Spreadsheet reading (`xlsx`) moves to the fixed 0.20.3, and the packages
+  behind the Excel export are updated. `zod` was unused and is removed. npm
+  reports no known advisories
 
 ## Project access
 Dashboard and EFC Breakdown relied on the surrounding layout to check access.
@@ -46,6 +48,5 @@ Checks asked for a category that no screen could set.
 - No schema change
 
 ## Deferred
-- Replace or update `xlsx`, `exceljs` and `zod`, which have open advisories
 - Clickable dashboard KPIs and "where does this figure come from" popovers
   (carried from v39)
