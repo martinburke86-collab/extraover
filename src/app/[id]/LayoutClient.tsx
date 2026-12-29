@@ -263,7 +263,7 @@ function SidebarContents({
         </div>
 
         <div className="text-[10px] text-slate-400 text-center pb-0.5 select-none">
-          ExtraOver v55
+          ExtraOver v56
         </div>
       </div>
     </div>
