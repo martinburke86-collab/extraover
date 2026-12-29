@@ -47,6 +47,12 @@ and value, so treat every change as a production change.
 - `src/lib/pageAuth.ts` (pages) and `apiAuth.ts` (API routes) enforce owner /
   editor / viewer roles via `roles.ts`.
 - `src/components/ui.tsx` shared primitives (PageHeader, Panel, KpiCard, Btn...)
+- `src/lib/buildup.ts` `getBuildup()` is the build-up of a figure: its sum and
+  its lines. `<Figure figure=... element=...>` from `src/components/Figure.tsx`
+  makes a number open that pane. Wrap every new derived figure in it, and add
+  new figures to `getBuildup`, never work a sum out in the pane
+- Element budgets are written by the `elements` route (Budget page) only. The
+  `trades` route ignores a budget and changes only the fields it is sent
 - `src/app/[id]/LayoutClient.tsx` sidebar, including the version label
 
 ## Non-negotiable rules
@@ -103,7 +109,7 @@ for them, and add a health check when two sources can drift.
 ### 5. Release discipline
 Every release that goes to main:
 - Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v58`) to the next number.
+  `ExtraOver v60`) to the next number.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 

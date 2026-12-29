@@ -29,7 +29,7 @@ const STATUS_CFG: Record<string, { bg: string; text: string }> = {
   Cancelled:    { bg: '#fbeae6', text: '#a23015' },
 }
 
-export default function CommittedClient({ lines, costCodes, variations, projectId }: { lines: Line[]; costCodes: CC[]; variations: VO[]; projectId: string }) {
+export default function CommittedClient({ lines, costCodes, variations, projectId, initialElement }: { lines: Line[]; costCodes: CC[]; variations: VO[]; projectId: string; initialElement?: string }) {
   const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
@@ -72,7 +72,7 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
 
   // ── Filters ───────────────────────────────────────────────────────────────
   const [statusFilter, setStatus] = useState('All')
-  const [tradeFilter, setTrade]   = useState('All')
+  const [tradeFilter, setTrade]   = useState(initialElement && lines.some(l => l.trade === initialElement) ? initialElement : 'All')
   const [search, setSearch]       = useState('')
   const [adding, setAdding]       = useState(false)
   const [showUpload, setShowUpload] = useState(false)

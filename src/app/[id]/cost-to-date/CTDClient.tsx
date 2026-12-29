@@ -19,7 +19,7 @@ type CC = { code: string; description: string; trade: string; category: string }
 type VO = { id: string; ref: string; description: string }
 type AccrualSuggestion = { costCodeId: string; code: string; suppliers: string[]; certified: number; posted: number; suggested: number }
 
-export default function CTDClient({ lines, costCodes, variations, accrualSuggestions = [], projectId }: { lines: Line[]; costCodes: CC[]; variations: VO[]; accrualSuggestions?: AccrualSuggestion[]; projectId: string }) {
+export default function CTDClient({ lines, costCodes, variations, accrualSuggestions = [], projectId, initialElement }: { initialElement?: string; lines: Line[]; costCodes: CC[]; variations: VO[]; accrualSuggestions?: AccrualSuggestion[]; projectId: string }) {
   const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
@@ -84,7 +84,7 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
 
   // ── Filters ───────────────────────────────────────────────────────────────
   const [search, setSearch]     = useState('')
-  const [tradeFilter, setTrade] = useState('All')
+  const [tradeFilter, setTrade] = useState(initialElement && lines.some(l => l.trade === initialElement) ? initialElement : 'All')
   const [adding, setAdding]     = useState(false)
   const [showImport, setShowImport] = useState(false)
   const [newLine, setNewLine]   = useState({ code: '', posted: 0, accruals: 0, subRecon: 0 })

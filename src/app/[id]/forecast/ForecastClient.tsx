@@ -19,16 +19,16 @@ type FLine = {
 type CostCode = { code: string; description: string; trade: string; category: string }
 type VO = { id: string; ref: string; description: string }
 
-interface Props { lines: FLine[]; costCodes: CostCode[]; variations: VO[]; elements: string[]; projectId: string }
+interface Props { lines: FLine[]; costCodes: CostCode[]; variations: VO[]; elements: string[]; projectId: string; initialElement?: string }
 
 const STATUSES = ['Estimate','Quote','Final','Variation - Recoverable','Variation - Non Recoverable','Contingency']
 
-export default function ForecastClient({ lines, costCodes, variations, elements, projectId }: Props) {
+export default function ForecastClient({ lines, costCodes, variations, elements, projectId, initialElement }: Props) {
   const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const [expanded, setExpanded]       = useState<Set<string>>(new Set())
-  const [tradeFilter, setTradeFilter] = useState('All elements')
+  const [tradeFilter, setTradeFilter] = useState(initialElement && elements.includes(initialElement) ? initialElement : 'All elements')
   const [statusFilter, setStatus]     = useState('All')
   const [search, setSearch]           = useState('')
   const [addingTo, setAddingTo]       = useState<string | null>(null)

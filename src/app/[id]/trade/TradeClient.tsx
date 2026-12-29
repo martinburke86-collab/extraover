@@ -7,6 +7,9 @@ import { useRouter } from 'next/navigation'
 import { useGridNav } from '@/lib/tableUtils'
 import GridInput from '@/components/GridInput'
 import { useTerms } from '@/lib/termsContext'
+import { Figure } from '@/components/Figure'
+import type { FigureKey } from '@/lib/buildup'
+import Link from 'next/link'
 
 interface Props { trades: TradeSummary[]; projectId: string }
 
@@ -24,7 +27,7 @@ export default function TradeClient({ trades, projectId }: Props) {
   const gridNav = useGridNav()
 
   // ── Local edits (ref = no re-renders per keystroke) ───────────────────────
-  type TradeEdit = { vc: number; vna: number; adj: number; method: string; hardKey: number | null; budget: number }
+  type TradeEdit = { vc: number; vna: number; adj: number; method: string; hardKey: number | null }
   const localEdits = useRef<Record<string, Partial<TradeEdit>>>({})
   const [tick, setTick] = useState(0)
 
@@ -41,7 +44,6 @@ export default function TradeClient({ trades, projectId }: Props) {
       adj:     local.adj     ?? t.adjustments,
       method:  methods[id]   ?? t.forecastMethod,
       hardKey: local.hardKey ?? t.forecastHardKey,
-      budget:  local.budget  ?? t.budget,
     }
   }
 
@@ -54,7 +56,7 @@ export default function TradeClient({ trades, projectId }: Props) {
       body: JSON.stringify({
         tradeId,
         valueCertified: e.vc, varsNotAgreed: e.vna, adjustments: e.adj,
-        budget: e.budget, forecastMethod: e.method, forecastHardKey: e.hardKey,
+        forecastMethod: e.method, forecastHardKey: e.hardKey,
       }),
     })
   }
@@ -71,7 +73,7 @@ export default function TradeClient({ trades, projectId }: Props) {
     if (e.method === 'hard_key' && e.hardKey !== null)
       return t.totalCTD + t.committed + Math.max(0, e.hardKey - t.totalCTD - t.committed)
     if (e.method === 'forecast_sheet') return t.totalCTD + t.committed + t.uncommitted
-    return t.totalCTD + t.committed + Math.max(0, e.budget - t.totalCTD - t.committed)
+    return t.totalCTD + t.committed + Math.max(0, t.budget - t.totalCTD - t.committed)
   }
 
   function liveFV(t: TradeSummary): number {
@@ -81,7 +83,7 @@ export default function TradeClient({ trades, projectId }: Props) {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const totals = useMemo(() => trades.reduce((acc, t) => ({
-    budget: acc.budget + getEdit(t.id).budget,
+    budget: acc.budget + t.budget,
     fv: acc.fv + liveFV(t), ctd: acc.ctd + t.totalCTD,
     committed: acc.committed + t.committed, uncommitted: acc.uncommitted + t.uncommitted,
     efc: acc.efc + liveEfc(t), pl: acc.pl + (liveFV(t) - liveEfc(t)),
@@ -106,16 +108,16 @@ export default function TradeClient({ trades, projectId }: Props) {
       <div className="flex-shrink-0 border-b border-outline-variant/20 bg-white">
         <div className="flex items-stretch divide-x divide-outline-variant/20">
           {[
-            { label: 'Final Value',  val: totals.fv,          accent: '#5b626e' },
-            { label: 'Cost to Date', val: totals.ctd,         accent: '#5b626e' },
-            { label: 'Committed',    val: totals.committed,   accent: '#5b626e' },
-            { label: 'Uncommitted',  val: totals.uncommitted, accent: '#c8412a' },
-            { label: 'EFC',          val: totals.efc,         accent: '#1a1d23' },
-            { label: 'Proj P/L',     val: totals.pl,          accent: totals.pl >= 0 ? '#0a8a54' : '#c8412a' },
-          ].map(({ label, val, accent }) => (
+            { label: 'Final Value',  val: totals.fv,          accent: '#5b626e', figure: 'finalValue' as const },
+            { label: 'Cost to Date', val: totals.ctd,         accent: '#5b626e', figure: 'ctd' as const },
+            { label: 'Committed',    val: totals.committed,   accent: '#5b626e', figure: 'committed' as const },
+            { label: 'Uncommitted',  val: totals.uncommitted, accent: '#5b626e', figure: 'uncommitted' as const },
+            { label: 'EFC',          val: totals.efc,         accent: '#1a1d23', figure: 'efc' as const },
+            { label: 'Proj P/L',     val: totals.pl,          accent: totals.pl >= 0 ? '#0a8a54' : '#c8412a', figure: 'pl' as const },
+          ].map(({ label, val, accent, figure }) => (
             <div key={label} className="px-5 py-3 flex-1 bg-surface-container-low/30">
               <div className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant">{label}</div>
-              <div className="text-base font-black tabular-nums mt-0.5" style={{ color: accent }}>{fmt(val)}</div>
+              <div className="text-base font-black tabular-nums mt-0.5" style={{ color: accent }}><Figure figure={figure}>{fmt(val)}</Figure></div>
             </div>
           ))}
         </div>
@@ -156,7 +158,9 @@ export default function TradeClient({ trades, projectId }: Props) {
               const fv  = liveFV(t)
               const efc = liveEfc(t)
               const pl  = fv - efc
-              const isOver = e.budget > 0 && efc > e.budget
+              const F = ({ figure, children }: { figure: FigureKey; children: React.ReactNode }) =>
+                <Figure figure={figure} element={t.trade}>{children}</Figure>
+              const isOver = t.budget > 0 && efc > t.budget
 
               return (
                 <tr key={t.id} data-row={idx}
@@ -190,39 +194,39 @@ export default function TradeClient({ trades, projectId }: Props) {
                       )}
                     </div>
                   </td>
-                  <td data-col={0}><GridInput value={e.budget} onSave={v => saveCell(t.id, 'budget', v)} /></td>
-                  <td data-col={1}><GridInput value={e.vc}     onSave={v => saveCell(t.id, 'vc', v)} /></td>
-                  <td data-col={2}><GridInput value={e.vna}    onSave={v => saveCell(t.id, 'vna', v)} /></td>
-                  <td><div className="ss-cell-total">{fmt(fv)}</div></td>
-                  <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}>{t.postedCost ? fmt(t.postedCost) : '—'}</div></td>
-                  <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}>{t.accruals ? fmt(t.accruals) : '—'}</div></td>
-                  <td><div className="ss-cell-total">{fmt(t.totalCTD)}</div></td>
-                  <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#856c0b' }}>{t.committed ? fmt(t.committed) : '—'}</div></td>
+                  <td><div className="ss-cell-ro ss-cell-ro-r"><F figure="budget">{fmt(t.budget)}</F></div></td>
+                  <td data-col={0}><GridInput value={e.vc}     onSave={v => saveCell(t.id, 'vc', v)} /></td>
+                  <td data-col={1}><GridInput value={e.vna}    onSave={v => saveCell(t.id, 'vna', v)} /></td>
+                  <td><div className="ss-cell-total"><F figure="finalValue">{fmt(fv)}</F></div></td>
+                  <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}><F figure="posted">{fmt(t.postedCost)}</F></div></td>
+                  <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}><F figure="accruals">{fmt(t.accruals)}</F></div></td>
+                  <td><div className="ss-cell-total"><F figure="ctd">{fmt(t.totalCTD)}</F></div></td>
+                  <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}><F figure="committed">{fmt(t.committed)}</F></div></td>
                   <td>
                     <div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}>
-                      {fmt(t.uncommitted)}
+                      <F figure="uncommitted">{fmt(t.uncommitted)}</F>
                       {e.method === 'prelims' && <span className="ml-1 text-[9px] px-1 rounded font-bold bg-green-100 text-green-800">P</span>}
                     </div>
                   </td>
-                  <td><div className="ss-cell-total" style={{ fontWeight: 900, color: '#1a1d23' }}>{fmt(efc)}</div></td>
-                  <td><div className="ss-cell-ro ss-cell-ro-r font-bold" style={{ color: pl >= 0 ? '#0a6e44' : '#a23015' }}>{fmt(pl)}</div></td>
+                  <td><div className="ss-cell-total" style={{ fontWeight: 900, color: '#1a1d23' }}><F figure="efc">{fmt(efc)}</F></div></td>
+                  <td><div className="ss-cell-ro ss-cell-ro-r font-bold" style={{ color: pl >= 0 ? '#0a6e44' : '#a23015' }}><F figure="pl">{fmt(pl)}</F></div></td>
                   <td><div className="ss-cell-ro ss-cell-ro-r text-[11px]" style={{ color: pl >= 0 ? '#0a8a54' : '#c8412a' }}>{fv ? pct(pl/fv) : '—'}</div></td>
-                  <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}>{fmt(efc - t.totalCTD)}</div></td>
+                  <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}><F figure="leftToSpend">{fmt(efc - t.totalCTD)}</F></div></td>
                   <td />
                 </tr>
               )
             })}
             <tr style={{ background: '#fbfbfc', borderTop: '2px solid #1a1d23' }}>
               <td colSpan={2}><div className="ss-cell-ro font-bold text-[#1a1d23] uppercase tracking-wide text-[10px]">Portfolio Total</div></td>
-              <td><div className="ss-cell-ro ss-cell-ro-r font-bold">{fmt(totals.budget)}</div></td>
+              <td><div className="ss-cell-ro ss-cell-ro-r font-bold"><Figure figure="budget">{fmt(totals.budget)}</Figure></div></td>
               <td colSpan={2} />
-              <td><div className="ss-cell-ro ss-cell-ro-r font-bold">{fmt(totals.fv)}</div></td>
+              <td><div className="ss-cell-ro ss-cell-ro-r font-bold"><Figure figure="finalValue">{fmt(totals.fv)}</Figure></div></td>
               <td colSpan={2} />
-              <td><div className="ss-cell-ro ss-cell-ro-r font-bold">{fmt(totals.ctd)}</div></td>
-              <td><div className="ss-cell-ro ss-cell-ro-r font-bold">{fmt(totals.committed)}</div></td>
-              <td><div className="ss-cell-ro ss-cell-ro-r font-bold">{fmt(totals.uncommitted)}</div></td>
-              <td><div className="ss-cell-ro ss-cell-ro-r font-black text-[#1a1d23]">{fmt(totals.efc)}</div></td>
-              <td><div className="ss-cell-ro ss-cell-ro-r font-bold" style={{ color: totals.pl >= 0 ? '#0a6e44' : '#a23015' }}>{fmt(totals.pl)}</div></td>
+              <td><div className="ss-cell-ro ss-cell-ro-r font-bold"><Figure figure="ctd">{fmt(totals.ctd)}</Figure></div></td>
+              <td><div className="ss-cell-ro ss-cell-ro-r font-bold"><Figure figure="committed">{fmt(totals.committed)}</Figure></div></td>
+              <td><div className="ss-cell-ro ss-cell-ro-r font-bold"><Figure figure="uncommitted">{fmt(totals.uncommitted)}</Figure></div></td>
+              <td><div className="ss-cell-ro ss-cell-ro-r font-black text-[#1a1d23]"><Figure figure="efc">{fmt(totals.efc)}</Figure></div></td>
+              <td><div className="ss-cell-ro ss-cell-ro-r font-bold" style={{ color: totals.pl >= 0 ? '#0a6e44' : '#a23015' }}><Figure figure="pl">{fmt(totals.pl)}</Figure></div></td>
               <td><div className="ss-cell-ro ss-cell-ro-r text-[11px]" style={{ color: totals.pl >= 0 ? '#0a8a54' : '#c8412a' }}>{totals.fv ? pct(totals.pl/totals.fv) : '—'}</div></td>
               <td colSpan={2} />
             </tr>
@@ -231,7 +235,8 @@ export default function TradeClient({ trades, projectId }: Props) {
       </div>
 
       <div className="px-6 py-2 bg-surface-container-low border-t text-[10px] text-on-surface-variant flex-shrink-0">
-        Blue cells are editable · Tab, Enter or arrow keys to move · Saves automatically
+        Blue cells are editable · Click any other figure for its build-up · Budget is set on the{' '}
+        <Link href={`/${projectId}/budget`} className="text-primary hover:underline">Budget page</Link>
       </div>
     </div>
   )

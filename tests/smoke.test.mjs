@@ -134,7 +134,8 @@ test('members get what their role allows, no more and no less', async () => {
 
 test('every API read works for the owner', async t => {
   for (const { url } of ROUTES.filter(r => r.method === 'GET')) await t.test(url, async () => {
-    const q = url.endsWith('/breakdowns') ? '?parentId=none&parentType=committed&parentField=total' : ''
+    const q = url.endsWith('/breakdowns') ? '?parentId=none&parentType=committed&parentField=total'
+      : url.endsWith('/buildup') ? '?figure=efc' : ''
     const r = await owner.get(fill(url, demo) + q)
     assert.equal(r.status, 200, r.text.slice(0, 200))
   })
@@ -164,6 +165,55 @@ test('EFC = Cost to Date + Committed + Uncommitted, to the euro', async () => {
   const by = Object.fromEntries(trades.map(t => [t.trade, t]))
   assert.equal(by.Frame.efc, 100000); assert.equal(by.Roof.efc, 60000)
   assert.equal(kpis.efc, 160000); assert.equal(kpis.actualsTotal, 80000); assert.equal(kpis.forecastMargin, 40000)
+})
+
+test('every build-up matches the figure on screen, to the cent', async () => {
+  // The pane reads its lines separately from the engine, so the two must agree
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.005, `${what}: ${a} vs ${b}`)
+  const last = t => t.total[t.total.length - 1]
+  for (const id of [hand, demo]) {
+    const { kpis, trades } = await dash(id)
+    const get = async q => { const r = await owner.get(`/api/projects/${id}/buildup?${q}`); assert.equal(r.status, 200, `${q} ${r.text}`); return r.json }
+    const keys = { budget: 'budget', finalValue: 'finalValue', posted: 'postedCost', accruals: 'accruals', ctd: 'totalCTD',
+      committed: 'committed', uncommitted: 'uncommitted', efc: 'efc', pl: 'projectedPL', leftToSpend: 'leftToSpend' }
+    for (const [figure, field] of Object.entries(keys)) {
+      const all = await get(`figure=${figure}`)
+      near(all.value, sum(trades, t => t[field]), `${figure} project`)
+      near(last(all.table), all.value, `${figure} project rows`)
+      for (const t of trades) {
+        const b = await get(`figure=${figure}&element=${encodeURIComponent(t.trade)}`)
+        near(b.value, t[field], `${figure} ${t.trade}`)
+        // A sum must end on the figure, and so must the lines where they are the figure
+        if (b.parts) near(b.parts.at(-1).value, b.value, `${figure} ${t.trade} parts`)
+        if (b.parts && figure !== 'uncommitted') near(b.parts.reduce((s, p) => p.op === '=' ? s : p.op === '-' ? s - p.value : s + p.value, 0), b.value, `${figure} ${t.trade} sum`)
+        if (figure === 'ctd' || figure === 'committed') near(last(b.table), b.value, `${figure} ${t.trade} lines`)
+        if (figure === 'posted') near(b.table.total[2], b.value, `posted ${t.trade} lines`)
+        if (figure === 'uncommitted' && b.table) near(last(b.table), b.value, `prelims ${t.trade} lines`)
+      }
+    }
+    near((await get('figure=adjustedSum')).value, kpis.adjustedSum, 'adjusted sum')
+    near((await get('figure=forecastMargin')).value, kpis.forecastMargin, 'forecast margin')
+  }
+  const f1 = await owner.get(`/api/projects/${hand}/buildup?figure=committed&code=F1`)
+  assert.equal(f1.json.value, 30000)
+  assert.equal((await owner.get(`/api/projects/${hand}/buildup?figure=nonsense`)).status, 400)
+  assert.equal((await owner.get(`/api/projects/${hand}/buildup?figure=efc&element=Nope`)).status, 404)
+})
+
+test('the budget is changed on the Budget page only, and audited', async () => {
+  const url = `/api/projects/${hand}`
+  const frame = async () => (await owner.get(`${url}/trades`)).json.find(t => t.name === 'Frame')
+  const before = await frame()
+  // The CVR Table route ignores a budget, and leaves alone what it is not sent
+  assert.equal((await owner.patch(`${url}/trades`, { tradeId: before.id, budget: 1, valueCertified: 5000 })).status, 200)
+  let now = await frame()
+  assert.equal(now.budget, 100000); assert.equal(now.value_certified, 5000); assert.equal(now.forecast_method, before.forecast_method)
+  assert.equal((await owner.patch(`${url}/trades`, { tradeId: before.id, valueCertified: before.value_certified })).status, 200)
+  assert.equal((await owner.patch(`${url}/elements`, { tradeId: before.id, budget: 100001 })).status, 200)
+  assert.equal((await frame()).budget, 100001)
+  const log = await owner.get(`${url}/audit`)
+  if (log.status === 200) assert.match(JSON.stringify(log.json), /100,001/)
+  assert.equal((await owner.patch(`${url}/elements`, { tradeId: before.id, budget: 100000 })).status, 200)
 })
 
 test('EFC Breakdown totals the dashboard EFC, to the euro', async () => {

@@ -127,10 +127,11 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
 
         {/* ── KPI strip ──────────────────────────────────────────────────── */}
         <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 md:gap-3">
-          <KpiCard label="Adjusted Contract Sum" value={fmt(adjustedSum)} />
-          <KpiCard label="Estimated Final Cost"  value={kpis.efc ? fmt(kpis.efc) : '–'} />
+          <KpiCard label="Adjusted Contract Sum" value={fmt(adjustedSum)} figure="adjustedSum" />
+          <KpiCard label="Estimated Final Cost"  value={kpis.efc ? fmt(kpis.efc) : '–'} figure="efc" />
           <KpiCard
             label="Forecast Margin"
+            figure="forecastMargin"
             value={`${fmt(forecastMargin)} · ${pct(fmPct)}`}
             accent={rag === 'green' ? 'profit' : rag === 'red' ? 'loss' : 'warning'}
             trend={rag === 'green' ? 'up' : rag === 'red' ? 'down' : 'neutral'}

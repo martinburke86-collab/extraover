@@ -99,12 +99,9 @@ function TradeBudgets({ projectId }: { projectId: string }) {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         tradeId,
-        valueCertified:  Number(t.value_certified) || 0,
-        varsNotAgreed:   Number(t.vars_not_agreed)  || 0,
-        adjustments:     Number(t.adjustments)      || 0,
-        budget:          Number(patch.budget          ?? t.budget)          || 0,
-        forecastMethod:  patch.forecastMethod        ?? t.forecast_method   ?? 'budget_remaining',
-        forecastHardKey: patch.forecastHardKey !== undefined ? patch.forecastHardKey : t.forecast_hard_key,
+        // Budget is entered on the Budget page only
+        forecastMethod:  patch.forecast_method ?? t.forecast_method ?? 'budget_remaining',
+        forecastHardKey: patch.forecast_hard_key !== undefined ? patch.forecast_hard_key : t.forecast_hard_key,
       }),
     })
     setTrades(prev => prev.map(x => x.id === tradeId ? { ...x, ...patch } : x))
@@ -132,9 +129,7 @@ function TradeBudgets({ projectId }: { projectId: string }) {
           <tr key={t.id} className="border-b border-outline-variant/10" style={i % 2 ? { background: '#F9FAFB' } : {}}>
             <td className="px-4 py-2 font-semibold text-sm">{t.name}</td>
             <td className="px-3 py-1.5">
-              <MoneyInput value={Number(t.budget) || 0}
-                onSave={v => save(t.id, { budget: v })}
-                className="w-36 border-gray-300 rounded-lg px-3 py-1.5 text-sm" />
+              <span className="tabular-nums text-sm">{(Number(t.budget) || 0).toLocaleString('en-IE', { maximumFractionDigits: 0 })}</span>
             </td>
             <td className="px-3 py-1.5">
               <select value={t.forecast_method || 'budget_remaining'}
@@ -369,15 +364,15 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-on-surface-variant mt-3">Rename elements on the Cost Codes page. Set budgets below.</p>
+              <p className="text-xs text-on-surface-variant mt-3">Rename elements on the Cost Codes page. Set budgets on the Budget page.</p>
             </div>
           </div>
 
           {/* Trade Budgets */}
           <div className="bg-white rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden">
-            <div className="px-5 py-3 font-bold text-sm bg-tertiary-container text-on-tertiary-container px-5 py-3 font-black text-xs uppercase tracking-widest">ELEMENT BUDGETS &amp; FORECAST METHOD</div>
+            <div className="px-5 py-3 font-bold text-sm bg-tertiary-container text-on-tertiary-container px-5 py-3 font-black text-xs uppercase tracking-widest">FORECAST METHOD BY ELEMENT</div>
             <div className="p-5">
-              <p className="text-xs text-on-surface-variant mb-3">Budgets drive the <strong>Budget Remaining</strong> EFC on the CVR Table.</p>
+              <p className="text-xs text-on-surface-variant mb-3">Budgets drive the <strong>Budget Remaining</strong> EFC. Change them on the <a href={`/${projectId}/budget`} className="text-primary hover:underline">Budget page</a>.</p>
               <TradeBudgets projectId={projectId} />
             </div>
           </div>

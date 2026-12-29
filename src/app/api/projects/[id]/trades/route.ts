@@ -21,34 +21,40 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
-  const { tradeId, valueCertified, varsNotAgreed, adjustments,
-          forecastMethod, forecastHardKey, budget, name } = await req.json()
+  const body = await req.json()
+  const { tradeId } = body
 
   const old = await db.execute({
-    sql: `SELECT name, budget, value_certified, vars_not_agreed, forecast_method, forecast_hard_key FROM trades WHERE id=? AND project_id=?`,
+    sql: `SELECT name, value_certified, vars_not_agreed, adjustments, forecast_method, forecast_hard_key FROM trades WHERE id=? AND project_id=?`,
     args: [tradeId, params.id],
   })
   const o = old.rows[0] as any
+  if (!o) return NextResponse.json({ error: 'Element not found' }, { status: 404 })
 
-  const oldName = String(o?.name ?? '')
-  const newName = name ?? oldName
+  // Only the fields sent are changed. The budget is not accepted here: it is
+  // entered once, on the Budget page (elements route).
+  const has = (k: string) => body[k] !== undefined
+  const oldName         = String(o.name ?? '')
+  const newName         = has('name') && body.name ? String(body.name) : oldName
+  const valueCertified  = has('valueCertified')  ? Number(body.valueCertified) || 0 : Number(o.value_certified) || 0
+  const varsNotAgreed   = has('varsNotAgreed')   ? Number(body.varsNotAgreed)  || 0 : Number(o.vars_not_agreed) || 0
+  const adjustments     = has('adjustments')     ? Number(body.adjustments)    || 0 : Number(o.adjustments) || 0
+  const forecastMethod  = has('forecastMethod') && body.forecastMethod ? String(body.forecastMethod) : String(o.forecast_method ?? 'budget_remaining')
+  const forecastHardKey = has('forecastHardKey')
+    ? (body.forecastHardKey === null ? null : Number(body.forecastHardKey) || 0)
+    : (o.forecast_hard_key ?? null)
 
   await db.execute({
     sql: `UPDATE trades SET
             name=?,
             value_certified=?, vars_not_agreed=?, adjustments=?,
-            budget=?, forecast_method=?, forecast_hard_key=?
+            forecast_method=?, forecast_hard_key=?
           WHERE id=? AND project_id=?`,
-    args: [
-      newName,
-      valueCertified ?? 0, varsNotAgreed ?? 0, adjustments ?? 0,
-      budget ?? 0, forecastMethod ?? 'budget_remaining', forecastHardKey ?? null,
-      tradeId, params.id,
-    ],
+    args: [newName, valueCertified, varsNotAgreed, adjustments, forecastMethod, forecastHardKey, tradeId, params.id],
   })
 
-  // CASCADE rename to cost_codes — this is the critical step that keeps
-  // CTD/Committed/Forecast aggregations working after a trade rename
+  // CASCADE rename to cost_codes, this keeps the
+  // CTD/Committed/Forecast aggregations working after a rename
   if (newName !== oldName && oldName) {
     await db.execute({
       sql: `UPDATE cost_codes SET trade=? WHERE project_id=? AND trade=?`,
@@ -56,17 +62,16 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     })
   }
 
-  if (o) {
-    const session  = await getSession()
-    const userName = session?.name ?? 'Unknown'
-    await auditChanges(params.id, 'CVR Trade', newName, [
-      { field: 'Trade name',       old: oldName,                               next: newName },
-      { field: 'Budget',           old: auditMoney(Number(o.budget)),           next: auditMoney(budget ?? 0) },
-      { field: 'Val certified',    old: auditMoney(Number(o.value_certified)),  next: auditMoney(valueCertified ?? 0) },
-      { field: 'Vars not agreed',  old: auditMoney(Number(o.vars_not_agreed)),  next: auditMoney(varsNotAgreed ?? 0) },
-      { field: 'Forecast method',  old: String(o.forecast_method ?? ''),        next: String(forecastMethod ?? '') },
-    ], userName)
-  }
+  const session  = await getSession()
+  const userName = session?.name ?? 'Unknown'
+  const hk = (v: any) => v == null ? '' : auditMoney(Number(v))
+  await auditChanges(params.id, 'CVR Trade', newName, [
+    { field: 'Trade name',       old: oldName,                               next: newName },
+    { field: 'Val certified',    old: auditMoney(Number(o.value_certified)),  next: auditMoney(valueCertified) },
+    { field: 'Vars not agreed',  old: auditMoney(Number(o.vars_not_agreed)),  next: auditMoney(varsNotAgreed) },
+    { field: 'Forecast method',  old: String(o.forecast_method ?? ''),        next: forecastMethod },
+    { field: 'Hard key',         old: hk(o.forecast_hard_key),                next: hk(forecastHardKey) },
+  ], userName)
 
   return NextResponse.json({ ok: true })
 }

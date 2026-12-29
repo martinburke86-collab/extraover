@@ -4,8 +4,10 @@ import ForecastClient from './ForecastClient'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ForecastPage(props: { params: Promise<{ id: string }> }) {
+export default async function ForecastPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ element?: string }> }) {
   const params = await props.params
+  // ?element= opens the sheet filtered, as the build-up pane links do
+  const { element } = await props.searchParams
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const [linesResult, codesResult, varsResult, tradesResult] = await Promise.all([
@@ -36,7 +38,7 @@ export default async function ForecastPage(props: { params: Promise<{ id: string
       costCodes={codesResult.rows as any[]}
       variations={varsResult.rows as any[]}
       elements={(tradesResult.rows as any[]).map(r => String(r.name))}
-      projectId={params.id}
+      projectId={params.id} initialElement={typeof element === 'string' ? element : undefined}
     />
   )
 }
