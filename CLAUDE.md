@@ -5,34 +5,31 @@ deployed at extraover.vercel.app. Real QS teams use it to report monthly cost
 and value, so treat every change as a production change.
 
 ## Stack and deployment
-
-- Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind, raw `@libsql/client` SQL.
-  Prisma is installed but bypassed, do not introduce it.
-- `xlsx` is SheetJS 0.20.3 from the npm repackage `@e965/xlsx`, as SheetJS does
-  not publish fixes to npm. `npm audit` does not match `xlsx` advisories to it,
-  so check SheetJS releases by hand.
-- Local dev uses `cvr.db` (SQLite file). Production uses Turso when
-  `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set (see `src/lib/db.ts`).
+- Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind, raw
+  `@libsql/client` SQL. Prisma is installed but bypassed, do not introduce it.
+- `xlsx` is SheetJS 0.20.3 from the npm repackage `@e965/xlsx`. `npm audit`
+  does not match `xlsx` advisories to it, so check SheetJS releases by hand.
+- Local dev is `npm run dev` on `cvr.db` (SQLite file). Production uses Turso
+  when `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set (see `src/lib/db.ts`).
 - Vercel deploys automatically on every push to `main`. A push to main is a
   release, so it must build cleanly.
-- Commands: `npm run dev`, `npm run build`, `npx tsc --noEmit`, `npm test`.
-  Before every push run build, then typecheck, then test, in that order: the
-  tests run the built app and the build writes route types.
+- Before every push run `npm run build`, `npx tsc --noEmit`, `npm test`, in
+  that order: the tests run the built app and the build writes route types.
+  GitHub runs the same three on every pull request and on main
+  (`.github/workflows/test.yml`).
 - `npm test` smoke tests every page and API route on a throwaway database
   (`tests/`). New pages and routes are picked up on their own. Vercel previews
   use the live database, so test locally, never on a preview.
 
 ## Layout
-
 - `src/app/[id]/<page>/page.tsx` server page + `<Page>Client.tsx` client grid
 - `src/app/api/projects/[id]/<resource>/route.ts` REST routes, each calls `initDB()`
 - `src/lib/db.ts` schema (`initDB`, `initPrelimsTable`) and `runMigrations()`
 - `src/lib/calculations.ts` trade summaries and dashboard KPI engine
 - `src/lib/prelimCalc.ts` prelims Uncommitted formulas and programme weeks, no database access
-- `src/lib/healthCheck.ts` reconciliation checks (dashboard, pre-lock gate)
-- `src/lib/projectHealth.ts` `getProjectHealth()` gathers the facts and runs those
-  checks. The dashboard, portfolio, Checks page and lock route all use it, never
-  assemble them again
+- `src/lib/healthCheck.ts` reconciliation checks; `projectHealth.ts`
+  `getProjectHealth()` gathers the facts and runs them. The dashboard,
+  portfolio, Checks page and lock route all use it, never assemble them again
 - `src/lib/elements.ts` `removeElement()` is the only way to delete an element
   (refused while its codes carry cost); `codesOffElement()` feeds the check.
   A cost code may only sit on one of the project's elements
@@ -51,7 +48,6 @@ and value, so treat every change as a production change.
 - `src/app/[id]/LayoutClient.tsx` sidebar, including the version label
 
 ## Non-negotiable rules
-
 ### 1. Committed means REMAINING commitment
 Committed is the value of orders still to be invoiced, reduced by the QS as
 costs land on Cost to Date. The formula is fixed:
@@ -135,16 +131,15 @@ Every release that goes to main:
   placeholder 6. No "please", "simply" or exclamation marks.
 
 ## Other conventions
-
 - Audit every money or settings change with `writeAudit` / `auditChanges`.
 - `params` is a Promise: open every page and route handler with
   `const params = await props.params`.
-- Every page under `/admin` must call `await requireGlobalOwner()` first, for
-  the same reason as the next rule.
 - The session cookie holds only the user id. `getSession()` reads name and role
   from the users table on every request. Never trust a role from the cookie.
-- Every `[id]` page must call `await requireProjectRole(params.id, role)` before
-  it reads data. The layout check does not stop the page itself rendering.
+- Before it reads data, every `[id]` page must call
+  `await requireProjectRole(params.id, role)` and every `/admin` page
+  `await requireGlobalOwner()`. The layout check does not stop the page itself
+  rendering. `/admin/setup` is the exception, it only runs with no users.
 - `src/proxy.ts` skips `/api/*`, so every API handler must open with a guard:
   `const guard = await requireProjectApi(params.id, 'viewer' | 'editor' |
   'owner'); if (!guard.ok) return guard.res`. GET is viewer, writes are
@@ -165,7 +160,6 @@ Every release that goes to main:
   ORM refactors unprompted.
 
 ## Release notes format
-
     # ExtraOver vXX - Short theme
 
     ## Section per feature or fix
