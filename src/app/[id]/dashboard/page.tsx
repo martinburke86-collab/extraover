@@ -32,11 +32,11 @@ export default async function DashboardPage(props: { params: Promise<{ id: strin
   }))
 
   // Append current period as the final "live" point
-  const adjustedSum = kpis.contractSum + kpis.approvedVars
+  const adjustedSum = kpis.adjustedSum
   trendData.push({
     label:          'Current',
     efc:            kpis.efc,
-    forecastMargin: adjustedSum - kpis.efc,
+    forecastMargin: kpis.forecastMargin,
     totalCtd:       kpis.actualsTotal,
     totalClaimed:   kpis.totalClaimed,
   })

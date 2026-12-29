@@ -3,6 +3,9 @@ import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import { writeAudit, auditChanges, auditMoney } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { nullableMoney } from '@/lib/variationValue'
+
+const blankOr = (v: unknown) => v === null || v === undefined ? 'Blank' : auditMoney(Number(v))
 
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params
@@ -68,8 +71,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
     sql: `INSERT INTO variations
           (id,project_id,ref,description,status,instructed_by,category,
            date_instructed,date_submitted,date_approved,
-           income_value,cost_estimate,cost_actual,pct_complete,notes)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+           income_value,approved_value,expected_recovery,cost_estimate,cost_actual,pct_complete,notes)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     args: [
       id, params.id, ref,
       b.description || '',
@@ -80,6 +83,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
       b.date_submitted || null,
       b.date_approved || null,
       b.income_value || 0,
+      nullableMoney(b.approved_value),
+      nullableMoney(b.expected_recovery),
       b.cost_estimate || 0,
       b.cost_actual || 0,
       b.pct_complete || 0,
@@ -99,22 +104,28 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
   const b = await req.json()
 
   const old = await db.execute({
-    sql: `SELECT ref, description, status, income_value, cost_estimate FROM variations WHERE id=? AND project_id=?`,
+    sql: `SELECT ref, description, status, income_value, approved_value, expected_recovery, cost_estimate FROM variations WHERE id=? AND project_id=?`,
     args: [b.id, params.id],
   })
   const o = old.rows[0] as any
+  // Approved value and expected recovery are blank or a number. A request
+  // that does not send them leaves them as they are
+  const approved = 'approved_value' in b ? nullableMoney(b.approved_value) : (o?.approved_value ?? null)
+  const expected = 'expected_recovery' in b ? nullableMoney(b.expected_recovery) : (o?.expected_recovery ?? null)
 
   await db.execute({
     sql: `UPDATE variations SET
           ref=?, description=?, status=?, instructed_by=?, category=?,
           date_instructed=?, date_submitted=?, date_approved=?,
-          income_value=?, cost_estimate=?, cost_actual=?, pct_complete=?, notes=?
+          income_value=?, approved_value=?, expected_recovery=?,
+          cost_estimate=?, cost_actual=?, pct_complete=?, notes=?
           WHERE id=? AND project_id=?`,
     args: [
       b.ref, b.description, b.status,
       b.instructed_by || null, b.category || null,
       b.date_instructed || null, b.date_submitted || null, b.date_approved || null,
-      b.income_value || 0, b.cost_estimate || 0, b.cost_actual || 0,
+      b.income_value || 0, approved, expected,
+      b.cost_estimate || 0, b.cost_actual || 0,
       b.pct_complete || 0,
       b.notes || null,
       b.id, params.id,
@@ -126,7 +137,9 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     const userName = _session?.name ?? 'Unknown'
   await auditChanges(params.id, 'Variation', `${o.ref} · ${o.description}`, [
       { field: 'Status',        old: String(o.status || ''),              next: String(b.status || '') },
-      { field: 'Income value',  old: auditMoney(Number(o.income_value)),  next: auditMoney(b.income_value || 0) },
+      { field: 'Claimed value', old: auditMoney(Number(o.income_value)),  next: auditMoney(b.income_value || 0) },
+      { field: 'Approved value',    old: blankOr(o.approved_value),    next: blankOr(approved) },
+      { field: 'Expected recovery', old: blankOr(o.expected_recovery), next: blankOr(expected) },
       { field: 'Cost estimate', old: auditMoney(Number(o.cost_estimate)), next: auditMoney(b.cost_estimate || 0) },
     ], userName)
   }

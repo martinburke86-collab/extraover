@@ -148,7 +148,8 @@ function KpiBox({ label, value, sub, color }: any) {
 
 // ── 1. Cover Page ─────────────────────────────────────────────────────────────
 function CoverPage({ project, kpis, period, generated }: any) {
-  const adj = kpis.contractSum + kpis.approvedVars
+  // Margin is measured on the projected contract sum (v62)
+  const adj = kpis.projectedSum
   const marginPct = adj ? (kpis.forecastMargin / adj * 100).toFixed(1) : '0.0'
   const isProfit  = kpis.forecastMargin >= 0
   const status    = MARGIN_RAG[marginRag(adj ? kpis.forecastMargin / adj : 0, kpis.originalMargin, adj)].label
@@ -206,8 +207,9 @@ function CoverPage({ project, kpis, period, generated }: any) {
 
 // ── 2. Executive Summary ──────────────────────────────────────────────────────
 function SummaryPage({ project, kpis, period, generated }: any) {
-  const adj         = kpis.contractSum + kpis.approvedVars
-  const fmPct       = adj ? kpis.forecastMargin / adj : 0
+  const adj         = kpis.adjustedSum
+  const proj        = kpis.projectedSum
+  const fmPct       = kpis.forecastMarginPct
   const wip         = kpis.cumulCertified - kpis.revenueReceived
   const profitEarned = kpis.cumulCertified * fmPct
   const overUnder   = kpis.totalClaimed - kpis.actualsTotal
@@ -227,6 +229,7 @@ function SummaryPage({ project, kpis, period, generated }: any) {
           <KpiBox label="Contract sum"       value={money(kpis.contractSum)} />
           <KpiBox label="Approved variations" value={money(kpis.approvedVars)} />
           <KpiBox label="Adjusted contract"   value={money(adj)} sub="incl. approved vars" />
+          {proj !== adj && <KpiBox label="Projected contract" value={money(proj)} sub="incl. expected recovery" />}
           <KpiBox label="Original budget"     value={money(kpis.originalBudget)} />
           <KpiBox label="Target margin"       value={money(kpis.originalMargin)}
             sub={adj ? pct(kpis.originalMargin / adj) : ''} />
@@ -240,8 +243,8 @@ function SummaryPage({ project, kpis, period, generated }: any) {
           <KpiBox label="Forecast margin"  value={money(kpis.forecastMargin)}
             color={kpis.forecastMargin >= 0 ? OLIVE : RED} />
           <KpiBox label="Margin %"         value={pct(fmPct)}
-            sub={marginRagSub(fmPct, kpis.originalMargin, adj)}
-            color={MARGIN_RAG[marginRag(fmPct, kpis.originalMargin, adj)].colour} />
+            sub={marginRagSub(fmPct, kpis.originalMargin, proj)}
+            color={MARGIN_RAG[marginRag(fmPct, kpis.originalMargin, proj)].colour} />
           <KpiBox label="Savings / (overrun)" value={money(kpis.savingsOverrun)}
             color={kpis.savingsOverrun >= 0 ? OLIVE : RED} />
           <KpiBox label="Financial progress"  value={pct(kpis.financialPct)}
@@ -488,7 +491,6 @@ function BudgetPage({ project, trades, kpis, period, generated }: any) {
 function VariationsPage({ project, variations, period, generated }: any) {
   if (!variations.length) return null
 
-  const approved  = variations.filter((v: any) => v.status === 'Approved')
   const pending   = variations.filter((v: any) => ['Submitted','Under Review'].includes(v.status))
 
   const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
@@ -509,34 +511,33 @@ function VariationsPage({ project, variations, period, generated }: any) {
         {/* Summary strip */}
         <View style={s.kpiRow}>
           <KpiBox label="Total variations"    value={String(variations.length)} />
-          <KpiBox label="Approved income"     value={money(approved.reduce((s: number, v: any) => s + v.income, 0))} color={OLIVE} />
-          <KpiBox label="Approved margin"
-            value={money(approved.reduce((s: number, v: any) => s + v.income - v.costEst, 0))}
-            color={OLIVE} />
+          <KpiBox label="Claimed"             value={money(variations.reduce((s: number, v: any) => s + v.income, 0))} />
+          <KpiBox label="Approved"            value={money(variations.reduce((s: number, v: any) => s + v.approved, 0))} color={OLIVE} />
+          <KpiBox label="Expected recovery"   value={money(variations.reduce((s: number, v: any) => s + v.expected, 0))} />
           <KpiBox label="Submitted / review"  value={money(pending.reduce((s: number, v: any) => s + v.income, 0))} color={GOLD} />
-          <KpiBox label="Total pipeline"
-            value={money(variations.filter((v: any) => v.status !== 'Rejected').reduce((s: number, v: any) => s + v.income, 0))} />
         </View>
 
         <View style={s.tbl}>
           <View style={s.thead}>
             <Text style={[s.th, { flex: 0.65 }]}>Ref</Text>
-            <Text style={[s.th, { flex: 2.8 }]}>Description</Text>
+            <Text style={[s.th, { flex: 2.2 }]}>Description</Text>
             <Text style={[s.th, { flex: 0.95 }]}>Status</Text>
             <Text style={[s.th, { flex: 1.1 }]}>Category</Text>
             <Text style={[s.th, { flex: 0.8 }]}>Instructed by</Text>
             <Text style={[s.th, s.thR, { flex: 0.75 }]}>% Complete</Text>
-            <Text style={[s.th, s.thR, { flex: 1.1 }]}>Income value</Text>
+            <Text style={[s.th, s.thR, { flex: 1.0 }]}>Claimed</Text>
+            <Text style={[s.th, s.thR, { flex: 1.0 }]}>Approved</Text>
+            <Text style={[s.th, s.thR, { flex: 1.0 }]}>Expected</Text>
             <Text style={[s.th, s.thR, { flex: 1.1 }]}>Cost estimate</Text>
             <Text style={[s.th, s.thR, { flex: 1.0 }]}>Margin</Text>
           </View>
           {variations.map((v: any, i: number) => {
-            const margin = v.income - v.costEst
+            const margin = v.marginOn - v.costEst
             const sc = STATUS_COLORS[v.status] || { bg: '#f1efe8', text: SLATE }
             return (
               <View key={i} style={[s.tr, i % 2 === 1 ? s.trAlt : {}]}>
                 <Text style={[s.td, s.tdB, { flex: 0.65, color: SLATE }]}>{v.ref}</Text>
-                <Text style={[s.td, { flex: 2.8 }]}>{v.description}</Text>
+                <Text style={[s.td, { flex: 2.2 }]}>{v.description}</Text>
                 <View style={{ flex: 0.95, padding: 3, justifyContent: 'center' }}>
                   <Text style={[s.pill, { backgroundColor: sc.bg, color: sc.text, alignSelf: 'flex-start' }]}>
                     {v.status}
@@ -545,7 +546,9 @@ function VariationsPage({ project, variations, period, generated }: any) {
                 <Text style={[s.td, { flex: 1.1, fontSize: 6.5, color: SLATE }]}>{v.category || '—'}</Text>
                 <Text style={[s.td, { flex: 0.8, fontSize: 6.5 }]}>{v.instructedBy || '—'}</Text>
                 <Text style={[s.td, s.tdR, { flex: 0.75 }]}>{v.pctComplete != null ? v.pctComplete + '%' : '—'}</Text>
-                <Text style={[s.td, s.tdR, { flex: 1.1 }]}>{money(v.income)}</Text>
+                <Text style={[s.td, s.tdR, { flex: 1.0 }]}>{money(v.income)}</Text>
+                <Text style={[s.td, s.tdR, { flex: 1.0 }]}>{money(v.approved)}</Text>
+                <Text style={[s.td, s.tdR, { flex: 1.0 }]}>{money(v.expected)}</Text>
                 <Text style={[s.td, s.tdR, { flex: 1.1 }]}>{money(v.costEst)}</Text>
                 <Text style={[s.td, s.tdR, { flex: 1.0 }, margin >= 0 ? s.tdG : s.tdR2]}>{money(margin)}</Text>
               </View>
@@ -553,16 +556,22 @@ function VariationsPage({ project, variations, period, generated }: any) {
           })}
           <View style={s.trTot}>
             <Text style={[s.td, s.tdB, { flex: 0.65 }]}>—</Text>
-            <Text style={[s.td, s.tdB, { flex: 2.8 }]}>TOTAL</Text>
+            <Text style={[s.td, s.tdB, { flex: 2.2 }]}>TOTAL</Text>
             <Text style={[s.td, { flex: 0.95 + 1.1 + 0.8 + 0.75 }]} />
-            <Text style={[s.td, s.tdR, s.tdB, { flex: 1.1 }]}>
+            <Text style={[s.td, s.tdR, s.tdB, { flex: 1.0 }]}>
               {money(variations.reduce((s: number, v: any) => s + v.income, 0))}
+            </Text>
+            <Text style={[s.td, s.tdR, s.tdB, { flex: 1.0 }]}>
+              {money(variations.reduce((s: number, v: any) => s + v.approved, 0))}
+            </Text>
+            <Text style={[s.td, s.tdR, s.tdB, { flex: 1.0 }]}>
+              {money(variations.reduce((s: number, v: any) => s + v.expected, 0))}
             </Text>
             <Text style={[s.td, s.tdR, s.tdB, { flex: 1.1 }]}>
               {money(variations.reduce((s: number, v: any) => s + v.costEst, 0))}
             </Text>
             {(() => {
-              const m = variations.reduce((s: number, v: any) => s + v.income - v.costEst, 0)
+              const m = variations.reduce((s: number, v: any) => s + v.marginOn - v.costEst, 0)
               return <Text style={[s.td, s.tdR, s.tdB, { flex: 1.0 }, m >= 0 ? s.tdG : s.tdR2]}>{money(m)}</Text>
             })()}
           </View>

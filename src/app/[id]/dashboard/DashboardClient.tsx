@@ -51,12 +51,16 @@ function TrendTooltip({ active, payload, label }: any) {
 }
 
 export default function DashboardClient({ kpis, trades, projectId, healthIssues, trendData, adjustedSum }: Props) {
-  const forecastMargin = adjustedSum - kpis.efc
-  const fmPct          = adjustedSum ? forecastMargin / adjustedSum : 0
+  // Margin is measured on the projected contract sum: adjusted sum plus
+  // expected recovery on variations not yet approved (v62)
+  const projectedSum   = kpis.projectedSum
+  const unapproved     = projectedSum - adjustedSum
+  const forecastMargin = kpis.forecastMargin
+  const fmPct          = kpis.forecastMarginPct
   const savingsOverrun = forecastMargin - kpis.originalMargin
   const cashPos        = kpis.revenueReceived - kpis.totalPaid
   const overUnder      = kpis.totalClaimed - kpis.actualsTotal
-  const rag            = marginRag(fmPct, kpis.originalMargin, adjustedSum)
+  const rag            = marginRag(fmPct, kpis.originalMargin, projectedSum)
 
   const hasTrend = trendData.length > 1
 
@@ -127,7 +131,10 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
 
         {/* ── KPI strip ──────────────────────────────────────────────────── */}
         <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 md:gap-3">
-          <KpiCard label="Adjusted Contract Sum" value={fmt(adjustedSum)} figure="adjustedSum" />
+          {unapproved !== 0
+            ? <KpiCard label="Projected Contract Sum" value={fmt(projectedSum)} figure="projectedSum"
+                sub={`${fmt(adjustedSum)} approved`} />
+            : <KpiCard label="Adjusted Contract Sum" value={fmt(adjustedSum)} figure="adjustedSum" />}
           <KpiCard label="Estimated Final Cost"  value={kpis.efc ? fmt(kpis.efc) : '–'} figure="efc" />
           <KpiCard
             label="Forecast Margin"
@@ -135,7 +142,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
             value={`${fmt(forecastMargin)} · ${pct(fmPct)}`}
             accent={rag === 'green' ? 'profit' : rag === 'red' ? 'loss' : 'warning'}
             trend={rag === 'green' ? 'up' : rag === 'red' ? 'down' : 'neutral'}
-            sub={marginRagSub(fmPct, kpis.originalMargin, adjustedSum)} />
+            sub={marginRagSub(fmPct, kpis.originalMargin, projectedSum)} />
           <KpiCard label="Financial % Complete" value={pct(kpis.financialPct)} sub={`${fmt(kpis.actualsTotal)} spent`} />
           <KpiCard
             label="Over / (Under) Claim"
@@ -302,7 +309,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
 
           // Profit earned = projected margin % × certified value to date
           // This is the portion of the forecast profit that has been "earned" through certified work
-          const projMarginPct  = adjustedSum > 0 ? forecastMargin / adjustedSum : 0
+          const projMarginPct  = projectedSum > 0 ? forecastMargin / projectedSum : 0
           const profitEarned   = ev * projMarginPct
           const profitGood     = profitEarned >= 0
           const cvGood         = cv >= 0
@@ -400,6 +407,8 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                     <DataRow label="Original Contract Sum" curr={kpis.contractSum} />
                     <DataRow label="Approved Variations"   curr={kpis.approvedVars} />
                     <DataRow label="Adjusted Contract Sum" curr={adjustedSum}        bold accent="highlight" />
+                    <DataRow label="Expected, Not Yet Approved" curr={unapproved} />
+                    <DataRow label="Projected Contract Sum" curr={projectedSum}      bold accent="highlight" />
                     <SubHdr label="Forecast" />
                     <DataRow label="Estimated Final Cost"  curr={kpis.efc}           prev={kpis.prevEfc} />
                     <DataRow label="Forecast Margin (€)"   curr={forecastMargin}     prev={kpis.prevForecastMargin} bold accent={forecastMargin >= 0 ? 'profit' : 'loss'} />

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { approvedValue, claimedValue, expectedRecovery, marginValue } from '@/lib/variationValue'
 import { initDB, db } from '@/lib/db'
 import { getDashboardKPIs, getTradeSummaries, getPrelimItems } from '@/lib/calculations'
 // @ts-ignore
@@ -39,7 +40,10 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) 
     category:     v.category     ? String(v.category)      : null,
     instructedBy: v.instructed_by ? String(v.instructed_by) : null,
     pctComplete:  Number(v.pct_complete) || 0,
-    income:       Number(v.income_value)  || 0,
+    income:       claimedValue(v),
+    approved:     approvedValue(v),
+    expected:     expectedRecovery(v),
+    marginOn:     marginValue(v),
     costEst:      Number(v.cost_estimate) || 0,
     costActual:   Number(v.cost_actual)   || 0,
   }))

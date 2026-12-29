@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { approvedValue, claimedValue, expectedRecovery, marginValue } from '@/lib/variationValue'
 import { initDB, db } from '@/lib/db'
 import { getDashboardKPIs, getTradeSummaries, getPrelimItems } from '@/lib/calculations'
 // @ts-ignore
@@ -131,12 +132,14 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
 
   const projName=proj?.name||'Project'
   const period=new Date().toLocaleDateString('en-IE',{month:'long',year:'numeric'})
-  const adjSum=kpis.contractSum+kpis.approvedVars
-  const fcMargin=adjSum-kpis.efc
-  const fmPct=adjSum?fcMargin/adjSum:0
+  const adjSum=kpis.adjustedSum
+  // Margin is on the projected contract sum: adjusted plus expected recovery not yet approved
+  const projSum=kpis.projectedSum
+  const fcMargin=kpis.forecastMargin
+  const fmPct=kpis.forecastMarginPct
   const cashPos=kpis.revenueReceived-kpis.totalPaid
   const overUnder=kpis.totalClaimed-kpis.actualsTotal
-  const rag=marginRag(fmPct,kpis.originalMargin,adjSum)
+  const rag=marginRag(fmPct,kpis.originalMargin,projSum)
   const ragBg={green:C.posGreen,amber:C.goldLt,red:C.redLt}[rag]
 
   // ══════════════════════════════════════════════════
@@ -186,6 +189,8 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
       ['Original Contract Sum',kpis.contractSum,CURR0],
       ['Approved Variations',kpis.approvedVars,CURR0],
       ['Adjusted Contract Sum',adjSum,CURR0,true,C.surfLow],
+      ['Expected, Not Yet Approved',projSum-adjSum,CURR0],
+      ['Projected Contract Sum',projSum,CURR0,true,C.surfLow],
       ['FORECAST',0,'sub'],
       ['Estimated Final Cost',kpis.efc,CURR0],
       ['Forecast Margin (€)',fcMargin,CURR0,true,fcMargin>=0?C.posGreen:C.redLt],
@@ -492,32 +497,32 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
   {
     const ws=wb.addWorksheet('Variations',{views:[{state:'frozen',ySplit:2}]})
     ws.pageSetup={orientation:'landscape',fitToPage:true}
-    ;[10,32,18,14,14,16,16,16,16,24].forEach((w,i)=>ws.getColumn(i+1).width=w)
-    hdrRow(ws,1,10,`VARIATIONS - ${projName}`)
-    ;['Ref','Description','Status','Submitted','Approved','Income','Cost Estimate','Cost Actual','Margin','Notes'].forEach((h,i)=>{
+    ;[10,32,18,14,14,16,16,16,16,16,16,24].forEach((w,i)=>ws.getColumn(i+1).width=w)
+    hdrRow(ws,1,12,`VARIATIONS - ${projName}`)
+    ;['Ref','Description','Status','Date Submitted','Date Approved','Claimed','Approved','Expected Recovery','Cost Estimate','Cost Actual','Margin','Notes'].forEach((h,i)=>{
       sc(ws.getCell(`${String.fromCharCode(65+i)}2`),h,i>=5?C.red:C.navy,true,8,C.white,'',i>=5?'right':'left')
       ws.getRow(2).height=15
     })
     const sBg:{[k:string]:string}={Approved:C.posGreen,Submitted:C.navyLt,Pending:C.goldLt,Rejected:C.redLt,'On Hold':C.surf}
+    // Margin is on expected recovery once set, the claim until then (variationValue.ts)
+    const vMargin=(v:any)=>marginValue(v)-((Number(v.cost_actual)||0)||(Number(v.cost_estimate)||0))
     let r=3
     for(const v of variations){
-      const inc=Number(v.income_value)||0,cE=Number(v.cost_estimate)||0,cA=Number(v.cost_actual)||0,cost=cA||cE,margin=inc-cost
-      ;[v.ref,v.description,v.status,v.date_submitted,v.date_approved,inc,cE,cA||null,margin,v.notes].forEach((val,i)=>{
+      const cE=Number(v.cost_estimate)||0,cA=Number(v.cost_actual)||0,margin=vMargin(v)
+      ;[v.ref,v.description,v.status,v.date_submitted,v.date_approved,claimedValue(v),approvedValue(v),expectedRecovery(v),cE,cA||null,margin,v.notes].forEach((val,i)=>{
         sc(ws.getCell(`${String.fromCharCode(65+i)}${r}`),val??'',
-          i===2?(sBg[v.status]||C.white):i===8?(margin<0?C.redLt:C.posGreen):C.white,
-          i===0,9,i===8?(margin<0?C.negative:C.positive):C.black,
-          i>=5&&i<=8?CURR0:(i===3||i===4)?'DD-MMM-YY':undefined,i>=5?'right':'left')
+          i===2?(sBg[v.status]||C.white):i===10?(margin<0?C.redLt:C.posGreen):C.white,
+          i===0,9,i===10?(margin<0?C.negative:C.positive):C.black,
+          i>=5&&i<=10?CURR0:(i===3||i===4)?'DD-MMM-YY':undefined,i>=5?'right':'left')
       })
       ws.getRow(r).height=15; r++
     }
-    const tI=variations.reduce((s,v)=>s+(Number(v.income_value)||0),0)
-    const tCE=variations.reduce((s,v)=>s+(Number(v.cost_estimate)||0),0)
-    const tCA=variations.reduce((s,v)=>s+(Number(v.cost_actual)||0),0)
-    const tM=tI-(tCA||tCE)
+    const tot=(f:(v:any)=>number)=>variations.reduce((s,v)=>s+f(v),0)
+    const tM=tot(vMargin)
     ws.mergeCells(`A${r}:E${r}`)
     sc(ws.getCell(`A${r}`),`TOTAL (${variations.length} variations)`,C.goldLt,true,9,C.black,'','left','medium')
-    ;[['F',tI],['G',tCE],['H',tCA],['I',tM]].forEach(([c,v])=>
-      sc(ws.getCell(`${c}${r}`),v,C.goldLt,true,9,c==='I'?(tM<0?C.negative:C.positive):C.black,CURR0,'right','medium'))
+    ;([['F',tot(claimedValue)],['G',tot(approvedValue)],['H',tot(expectedRecovery)],['I',tot(v=>Number(v.cost_estimate)||0)],['J',tot(v=>Number(v.cost_actual)||0)],['K',tM]] as [string,number][]).forEach(([c,v])=>
+      sc(ws.getCell(`${c}${r}`),v,C.goldLt,true,9,c==='K'?(tM<0?C.negative:C.positive):C.black,CURR0,'right','medium'))
     ws.getRow(r).height=16
   }
 

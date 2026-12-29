@@ -193,7 +193,8 @@ test('every build-up matches the figure on screen, to the cent', async () => {
     }
     near((await get('figure=adjustedSum')).value, kpis.adjustedSum, 'adjusted sum')
     // Projected P/L is contract sum less EFC, so the elements add up to the dashboard margin
-    near(sum(trades, t => t.finalValue), kpis.adjustedSum, 'projected value total')
+    near((await get('figure=projectedSum')).value, kpis.projectedSum, 'projected sum')
+    near(sum(trades, t => t.finalValue), kpis.projectedSum, 'projected value total')
     near(sum(trades, t => t.projectedPL), kpis.forecastMargin, 'projected P/L total')
     near((await get('figure=forecastMargin')).value, kpis.forecastMargin, 'forecast margin')
   }
@@ -210,6 +211,47 @@ test('every build-up matches the figure on screen, to the cent', async () => {
   assert.equal(f1.json.value, 30000)
   assert.equal((await owner.get(`/api/projects/${hand}/buildup?figure=nonsense`)).status, 400)
   assert.equal((await owner.get(`/api/projects/${hand}/buildup?figure=efc&element=Nope`)).status, 404)
+})
+
+test('expected recovery on a variation feeds the projected contract sum', async () => {
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.005, `${what}: ${a} vs ${b}`)
+  const url = `/api/projects/${hand}/variations`
+  const before = (await dash(hand)).kpis
+  near(before.projectedSum, before.adjustedSum, 'no variations, projected is adjusted')
+  // 20,000 claimed, nothing approved, nothing expected yet: no figure moves
+  const { id } = (await owner.post(url, { description: 'Claim', status: 'Submitted', income_value: 20000 })).json
+  const row = async () => (await owner.get(url)).json.find(v => v.id === id)
+  const save = async change => assert.equal((await owner.patch(url, { ...(await row()), ...change })).status, 200)
+  let k = (await dash(hand)).kpis
+  near(k.forecastMargin, before.forecastMargin, 'margin with nothing expected'); near(k.projectedSum, before.projectedSum, 'sum with nothing expected')
+  // 17,000 expected: the adjusted sum stays, the projected sum and the margin rise by 17,000
+  await save({ expected_recovery: 17000 })
+  const { kpis, trades, healthIssues } = await dash(hand)
+  near(kpis.adjustedSum, before.adjustedSum, 'adjusted sum'); near(kpis.approvedVars, 0, 'approved')
+  near(kpis.projectedSum, before.projectedSum + 17000, 'projected sum')
+  near(kpis.forecastMargin, before.forecastMargin + 17000, 'margin')
+  near(sum(trades, t => t.projectedPL), kpis.forecastMargin, 'elements add to the margin')
+  const pane = (await owner.get(`/api/projects/${hand}/buildup?figure=projectedSum`)).json
+  near(pane.value, kpis.projectedSum, 'pane'); near(pane.parts[1].value, 17000, 'pane not yet approved'); near(pane.table.total.at(-1), 17000, 'pane rows')
+  // Value counted with no cost coded to it is flagged
+  assert.ok(healthIssues.some(i => i.id === 'vars-expected-no-cost'), 'no cost warning')
+  // Part approved: 5,000 approved moves into the adjusted sum, the projected sum holds
+  await save({ approved_value: 5000 })
+  k = (await dash(hand)).kpis
+  near(k.adjustedSum, before.adjustedSum + 5000, 'part approved'); near(k.projectedSum, before.projectedSum + 17000, 'projected after part approval')
+  // Approved in full at 15,000: expected recovery becomes the approved value
+  await save({ status: 'Approved', approved_value: 15000 })
+  k = (await dash(hand)).kpis
+  near(k.adjustedSum, before.adjustedSum + 15000, 'approved'); near(k.projectedSum, before.projectedSum + 15000, 'projected once approved')
+  // Approved with the approved value blank means the whole claim, as before v62
+  await save({ approved_value: null })
+  near((await dash(hand)).kpis.adjustedSum, before.adjustedSum + 20000, 'approved, blank')
+  // Rejected counts nothing
+  await save({ status: 'Rejected' })
+  k = (await dash(hand)).kpis
+  near(k.projectedSum, before.projectedSum, 'rejected'); near(k.adjustedSum, before.adjustedSum, 'rejected adjusted')
+  assert.equal((await owner.del(url, { id })).status, 200)
+  near((await dash(hand)).kpis.forecastMargin, before.forecastMargin, 'margin restored')
 })
 
 test('the budget is changed on the Budget page only, and audited', async () => {

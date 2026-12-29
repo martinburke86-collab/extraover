@@ -1,6 +1,6 @@
 'use client'
 import React from 'react'
-import { useRef, useState, useMemo, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { fmt, clx } from '@/lib/utils'
 import { PageHeader } from '@/components/ui'
@@ -10,12 +10,15 @@ import ViewerBanner from '@/components/ViewerBanner'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Role } from '@/lib/roleUtils'
 import { useTerms } from '@/lib/termsContext'
+import { approvedValue, claimedValue, expectedRecovery, expectedIsOpen, marginValue } from '@/lib/variationValue'
 
 type Variation = {
   id: string; ref: string; description: string; status: string
   instructed_by: string | null; category: string | null
   date_instructed: string | null; date_submitted: string | null; date_approved: string | null
   income_value: number; cost_estimate: number; cost_actual: number
+  // Blank (null) means not entered: see variationValue.ts for how each reads
+  approved_value: number | null; expected_recovery: number | null
   pct_complete: number; notes: string | null
   coded_cost: number
 }
@@ -47,6 +50,41 @@ function StatusBadge({ status }: { status: string }) {
   )
 }
 
+const whole = (n: number) => Math.round(n).toLocaleString('en-IE')
+
+// Text cell, kept outside the page component so a re-render never remounts it
+function TextCell({ value, onSave, placeholder = '', disabled }: {
+  value: string; onSave: (s: string) => void; placeholder?: string; disabled?: boolean
+}) {
+  return (
+    <input defaultValue={value} onBlur={e => onSave(e.target.value)} className="grid-input"
+      style={{ textAlign: 'left' }} placeholder={placeholder} disabled={disabled} />
+  )
+}
+
+// Money cell that can be left blank. Blank is saved as null and the greyed
+// figure shows what the app uses in its place
+function MoneyOrBlank({ value, fallback, onSave, disabled }: {
+  value: number | null; fallback: number; onSave: (n: number | null) => void; disabled?: boolean
+}) {
+  const held = useRef(value)
+  const show = (n: number | null) => n == null ? '' : whole(n)
+  function commit(el: HTMLInputElement) {
+    const t = el.value.trim()
+    const parsed = t === '' ? null : parseFloat(t.replace(/[^0-9.-]/g, ''))
+    const next = parsed == null || Number.isNaN(parsed) ? null : parsed
+    el.value = show(next)
+    if (next !== held.current) { held.current = next; onSave(next) }
+  }
+  return (
+    <input type="text" inputMode="numeric" className="grid-input" defaultValue={show(value)}
+      placeholder={whole(fallback)} disabled={disabled}
+      onFocus={e => { e.target.value = held.current == null ? '' : String(Math.round(held.current)); e.target.select() }}
+      onBlur={e => commit(e.target)}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+  )
+}
+
 export default function VariationsClient({ variations: initial, projectId, role = 'editor' }: {
   variations: Variation[]; projectId: string; role?: Role
 }) {
@@ -62,6 +100,14 @@ export default function VariationsClient({ variations: initial, projectId, role 
   const [adding, setAdding]     = useState(false)
   const [newRow, setNewRow]     = useState<Partial<Variation>>({ status: 'Instructed', pct_complete: 0 })
   const [saving, setSaving]     = useState(false)
+  const [, redraw]              = useState(0)   // derived cells follow a saved value
+
+  // A row as it now stands, saved edits included
+  function live(v: Variation): Variation {
+    const o: any = { ...v }
+    for (const f of ['status', 'income_value', 'approved_value', 'expected_recovery', 'cost_estimate']) o[f] = getVal(v.id, f)
+    return o
+  }
 
   function getVal(id: string, field: string): any {
     const key = `${id}:${field}`
@@ -76,10 +122,10 @@ export default function VariationsClient({ variations: initial, projectId, role 
     const body: any = {}
     const fields = ['ref','description','status','category','instructed_by',
       'date_instructed','date_submitted','date_approved','income_value',
+      'approved_value','expected_recovery',
       'cost_estimate','cost_actual','pct_complete','notes']
-    for (const f of fields) {
-      body[f] = f === field ? value : (localVals.current[`${id}:${f}`] ?? (v as any)[f])
-    }
+    for (const f of fields) body[f] = f === field ? value : getVal(id, f)
+    redraw(n => n + 1)
     fetch(`/api/projects/${projectId}/variations`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, ...body }),
@@ -110,35 +156,19 @@ export default function VariationsClient({ variations: initial, projectId, role 
 
   const filtered = statusFilter === 'All' ? vars : vars.filter(v => v.status === statusFilter)
 
-  const totals = useMemo(() => {
-    const byStatus: Record<string, number> = {}
-    for (const v of vars) byStatus[v.status] = (byStatus[v.status] ?? 0) + 1
-    const approved  = vars.filter(v => v.status === 'Approved')
-    const submitted = vars.filter(v => ['Submitted','Under Review'].includes(v.status))
-    return {
-      byStatus,
-      approvedIncome:  approved.reduce((s,v)  => s + v.income_value, 0),
-      approvedMargin:  approved.reduce((s,v)  => s + v.income_value - (v.cost_actual || v.cost_estimate), 0),
-      submittedIncome: submitted.reduce((s,v) => s + v.income_value, 0),
-      totalCostEst:    vars.reduce((s,v)      => s + v.cost_estimate, 0),
-      pipelineIncome:  vars.filter(v => v.status !== 'Rejected').reduce((s,v) => s + v.income_value, 0),
-    }
-  }, [vars])
-
-  // Inline text cell
-  function TextCell({ id, field, placeholder = '', align = 'left' }: {
-    id: string; field: string; placeholder?: string; align?: 'left'|'right'
-  }) {
-    return (
-      <input
-        defaultValue={getVal(id, field) ?? ''}
-        onBlur={e => saveCell(id, field, e.target.value)}
-        className="grid-input"
-        style={{ textAlign: align }}
-        placeholder={placeholder}
-        disabled={role === 'viewer'}
-      />
-    )
+  const byStatus: Record<string, number> = {}
+  for (const v of vars) byStatus[live(v).status] = (byStatus[live(v).status] ?? 0) + 1
+  const rows = vars.map(live)
+  const sumOf = (f: (v: Variation) => number, list = rows) => list.reduce((s, v) => s + f(v), 0)
+  // Cost of a variation: lines coded to it, the estimate until there are any
+  const costOf = (v: Variation) => v.coded_cost > 0 ? v.coded_cost : v.cost_estimate
+  const shown = filtered.map(live)
+  const totals = {
+    byStatus,
+    claimed:      sumOf(claimedValue, rows.filter(v => v.status !== 'Rejected')),
+    approved:     sumOf(approvedValue),
+    expected:     sumOf(expectedRecovery),
+    totalCostEst: sumOf(v => v.cost_estimate),
   }
 
   // Select cell
@@ -175,10 +205,10 @@ export default function VariationsClient({ variations: initial, projectId, role 
       {/* Summary strip */}
       <div className="bg-[#1a1d23] px-6 py-2.5 flex items-center gap-6 flex-shrink-0 flex-wrap">
         {[
-          { label: 'Approved income',    val: fmt(totals.approvedIncome),  col: '#DEE5B5' },
-          { label: 'Approved margin',    val: fmt(totals.approvedMargin),  col: totals.approvedMargin >= 0 ? '#DEE5B5' : '#FECACA' },
-          { label: 'Submitted / review', val: fmt(totals.submittedIncome), col: '#FDE68A' },
-          { label: 'Pipeline (excl. rejected)', val: fmt(totals.pipelineIncome), col: '#9aa3b2' },
+          { label: 'Claimed (excl. rejected)', val: fmt(totals.claimed),  col: '#9aa3b2' },
+          { label: 'Approved',           val: fmt(totals.approved),        col: '#DEE5B5' },
+          { label: 'Expected recovery',  val: fmt(totals.expected),        col: '#ffffff' },
+          { label: 'Expected, not yet approved', val: fmt(totals.expected - totals.approved), col: '#FDE68A' },
           { label: 'Total cost estimate', val: fmt(totals.totalCostEst),   col: '#9aa3b2' },
         ].map(k => (
           <div key={k.label} className="flex-shrink-0">
@@ -219,7 +249,7 @@ export default function VariationsClient({ variations: initial, projectId, role 
 
       {/* Table */}
       <div className="flex-1 overflow-auto scrollbar-thin">
-        <table className="ss-table" style={{ minWidth: 1200 }} onKeyDown={gridNav}>
+        <table className="ss-table" style={{ minWidth: 1420 }} onKeyDown={gridNav}>
           <thead>
             <tr>
               <th style={{ width: 32, textAlign: 'center' }}>#</th>
@@ -231,11 +261,13 @@ export default function VariationsClient({ variations: initial, projectId, role 
               <th style={{ width: 95,  textAlign: 'center' }}>Date instr.</th>
               <th style={{ width: 95,  textAlign: 'center' }}>Date subm.</th>
               <th style={{ width: 95,  textAlign: 'center' }}>Date appr.</th>
-              <th style={{ width: 110, textAlign: 'right' }}>Income value</th>
+              <th style={{ width: 110, textAlign: 'right' }} title="Value submitted to the client">Claimed</th>
+              <th style={{ width: 110, textAlign: 'right' }} title="Blank on Approved means the whole claim">Approved</th>
+              <th style={{ width: 120, textAlign: 'right' }} title="Counted in the projected contract sum">Expected recovery</th>
               <th style={{ width: 110, textAlign: 'right' }}>Cost est.</th>
               <th style={{ width: 110, textAlign: 'right' }} title="Sum of lines coded to this VO">Coded cost</th>
               <th style={{ width: 80,  textAlign: 'right' }}>% Complete</th>
-              <th style={{ width: 110, textAlign: 'right' }}>Margin</th>
+              <th style={{ width: 110, textAlign: 'right' }} title="Claimed less cost until recovery is set">Margin</th>
               <th style={{ minWidth: 150, textAlign: 'left' }}>Notes</th>
               <th style={{ width: 40 }} />
             </tr>
@@ -274,10 +306,12 @@ export default function VariationsClient({ variations: initial, projectId, role 
                   <input type="date" className="grid-input" onChange={e => setNewRow(p => ({ ...p, date_instructed: e.target.value }))} />
                 </td>
                 <td /><td />
-                <td data-col={1}><GridInput value={0} onSave={v => setNewRow(p => ({ ...p, income_value: v }))} /></td>
-                <td data-col={2}><GridInput value={0} onSave={v => setNewRow(p => ({ ...p, cost_estimate: v }))} /></td>
+                <td data-col={2}><GridInput value={0} onSave={v => setNewRow(p => ({ ...p, income_value: v }))} /></td>
+                <td data-col={3}><MoneyOrBlank value={null} fallback={0} onSave={v => setNewRow(p => ({ ...p, approved_value: v }))} /></td>
+                <td data-col={4}><MoneyOrBlank value={null} fallback={0} onSave={v => setNewRow(p => ({ ...p, expected_recovery: v }))} /></td>
+                <td data-col={5}><GridInput value={0} onSave={v => setNewRow(p => ({ ...p, cost_estimate: v }))} /></td>
                 <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#8b93a1' }}>{'\u2014'}</div></td>
-                <td data-col={3}><GridInput value={0} onSave={v => setNewRow(p => ({ ...p, pct_complete: v }))} /></td>
+                <td data-col={6}><GridInput value={0} onSave={v => setNewRow(p => ({ ...p, pct_complete: v }))} /></td>
                 <td />
                 <td style={{ padding: '3px 4px' }}>
                   <input className="grid-input" style={{ textAlign: 'left' }} placeholder="Notes…"
@@ -299,26 +333,28 @@ export default function VariationsClient({ variations: initial, projectId, role 
             )}
 
             {filtered.length === 0 && !adding && (
-              <tr><td colSpan={16} style={{ padding: '48px', textAlign: 'center', color: '#8b93a1', fontSize: 13 }}>
+              <tr><td colSpan={18} style={{ padding: '48px', textAlign: 'center', color: '#8b93a1', fontSize: 13 }}>
                 No variations{statusFilter !== 'All' ? ` with status "${statusFilter}"` : ''}. Click Add variation to get started.
               </td></tr>
             )}
 
             {filtered.map((v, idx) => {
-              const income   = getVal(v.id, 'income_value')  ?? v.income_value
-              const costEst  = getVal(v.id, 'cost_estimate') ?? v.cost_estimate
+              const now      = live(v)
+              const costEst  = now.cost_estimate
               const coded    = v.coded_cost || 0
-              // Margin uses coded cost once lines are tagged, falling back to the estimate
-              const margin   = income - (coded > 0 ? coded : costEst)
+              // Margin is on expected recovery once set, the claim until then,
+              // less coded cost (the estimate until lines are coded)
+              const margin   = marginValue(now) - costOf(now)
               const codedGap = coded > 0 && costEst > 0 ? coded - costEst : 0
-              const status   = getVal(v.id, 'status') ?? v.status
+              const status   = now.status
+              const viewer   = role === 'viewer'
 
               return (
                 <tr key={v.id} data-row={idx} className="group"
                   style={idx % 2 === 1 ? { background: '#fafcff' } : {}}>
                   <td className="row-num">{idx + 1}</td>
                   <td><div className="ss-cell-ro" style={{ fontFamily: 'monospace', fontWeight: 700, color: '#5b626e', fontSize: 11 }}>{v.ref}</div></td>
-                  <td data-col={0} style={{ padding: '2px 4px' }}><TextCell id={v.id} field="description" placeholder="Description…" /></td>
+                  <td data-col={0} style={{ padding: '2px 4px' }}><TextCell value={v.description} onSave={t => saveCell(v.id, 'description', t)} placeholder="Description…" disabled={viewer} /></td>
                   <td style={{ padding: '2px 4px' }}>
                     <select defaultValue={v.category ?? ''}
                       onChange={e => saveCell(v.id, 'category', e.target.value)}
@@ -338,7 +374,7 @@ export default function VariationsClient({ variations: initial, projectId, role 
                       {STATUSES.map(s => <option key={s}>{s}</option>)}
                     </select>
                   </td>
-                  <td data-col={1} style={{ padding: '2px 4px' }}><TextCell id={v.id} field="instructed_by" placeholder="AI-012" /></td>
+                  <td data-col={1} style={{ padding: '2px 4px' }}><TextCell value={v.instructed_by ?? ''} onSave={t => saveCell(v.id, 'instructed_by', t)} placeholder="AI-012" disabled={viewer} /></td>
                   <td style={{ padding: '2px 4px' }}>
                     <input type="date" defaultValue={v.date_instructed ?? ''}
                       onBlur={e => saveCell(v.id, 'date_instructed', e.target.value)}
@@ -358,7 +394,21 @@ export default function VariationsClient({ variations: initial, projectId, role 
                       className="grid-input" style={{ fontSize: 11 }} />
                   </td>
                   <td data-col={2}><GridInput value={v.income_value}  onSave={v2 => saveCell(v.id, 'income_value',  v2)} /></td>
-                  <td data-col={3}><GridInput value={v.cost_estimate} onSave={v2 => saveCell(v.id, 'cost_estimate', v2)} /></td>
+                  <td data-col={3}>
+                    {status === 'Rejected'
+                      ? <div className="ss-cell-ro ss-cell-ro-r" title="Rejected, nothing approved">0</div>
+                      : <MoneyOrBlank value={now.approved_value} fallback={approvedValue({ ...now, approved_value: null })}
+                          onSave={n => saveCell(v.id, 'approved_value', n)} disabled={viewer} />}
+                  </td>
+                  <td data-col={4}>
+                    {expectedIsOpen(now)
+                      ? <MoneyOrBlank value={now.expected_recovery} fallback={approvedValue(now)}
+                          onSave={n => saveCell(v.id, 'expected_recovery', n)} disabled={viewer} />
+                      : <div className="ss-cell-ro ss-cell-ro-r" title={status === 'Approved' ? 'Approved, so the approved value' : 'Rejected, nothing expected'}>
+                          {whole(expectedRecovery(now))}
+                        </div>}
+                  </td>
+                  <td data-col={5}><GridInput value={v.cost_estimate} onSave={v2 => saveCell(v.id, 'cost_estimate', v2)} /></td>
                   <td>
                     <div className="ss-cell-ro ss-cell-ro-r"
                       title={coded > 0
@@ -368,14 +418,14 @@ export default function VariationsClient({ variations: initial, projectId, role 
                       {coded > 0 ? fmt(coded) : '\u2014'}
                     </div>
                   </td>
-                  <td data-col={4}><GridInput value={v.pct_complete ?? 0} onSave={v2 => saveCell(v.id, 'pct_complete', v2)} /></td>
+                  <td data-col={6}><GridInput value={v.pct_complete ?? 0} onSave={v2 => saveCell(v.id, 'pct_complete', v2)} /></td>
                   <td>
                     <div className="ss-cell-ro ss-cell-ro-r font-bold"
                       style={{ color: margin >= 0 ? '#0a6e44' : '#a23015' }}>
                       {fmt(margin)}
                     </div>
                   </td>
-                  <td data-col={5} style={{ padding: '2px 4px' }}><TextCell id={v.id} field="notes" placeholder="Notes…" /></td>
+                  <td data-col={7} style={{ padding: '2px 4px' }}><TextCell value={v.notes ?? ''} onSave={t => saveCell(v.id, 'notes', t)} placeholder="Notes…" disabled={viewer} /></td>
                   <td style={{ textAlign: 'center', padding: '0 4px' }}>
                     {role !== 'viewer' && (
                       <button onClick={() => del(v.id, v.ref)}
@@ -397,19 +447,24 @@ export default function VariationsClient({ variations: initial, projectId, role 
                   Totals ({filtered.length} variations)
                 </td>
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#1a1d23' }}>
-                  {fmt(filtered.reduce((s, v) => s + (getVal(v.id, 'income_value') ?? v.income_value), 0))}
-                </td>
-                <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#5b626e' }}>
-                  {fmt(filtered.reduce((s, v) => s + (getVal(v.id, 'cost_estimate') ?? v.cost_estimate), 0))}
+                  {fmt(sumOf(claimedValue, shown))}
                 </td>
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#1a1d23' }}>
-                  {fmt(filtered.reduce((s, v) => s + (v.coded_cost || 0), 0))}
+                  {fmt(sumOf(approvedValue, shown))}
+                </td>
+                <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#1a1d23' }}>
+                  {fmt(sumOf(expectedRecovery, shown))}
+                </td>
+                <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#5b626e' }}>
+                  {fmt(sumOf(v => v.cost_estimate, shown))}
+                </td>
+                <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#1a1d23' }}>
+                  {fmt(sumOf(v => v.coded_cost || 0, shown))}
                 </td>
                 <td />
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                   {(() => {
-                    const m = filtered.reduce((s, v) =>
-                      s + (getVal(v.id, 'income_value') ?? v.income_value) - (getVal(v.id, 'cost_estimate') ?? v.cost_estimate), 0)
+                    const m = sumOf(v => marginValue(v) - costOf(v), shown)
                     return <span style={{ color: m >= 0 ? '#0a6e44' : '#a23015' }}>{fmt(m)}</span>
                   })()}
                 </td>

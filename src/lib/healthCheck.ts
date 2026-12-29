@@ -25,7 +25,8 @@ export function runHealthChecks(
   }
 ): HealthIssue[] {
   const issues: HealthIssue[] = []
-  const adj = kpis.contractSum + kpis.approvedVars
+  // Margin checks measure against the projected contract sum (v62)
+  const adj = kpis.projectedSum
 
   // ── ERRORS ────────────────────────────────────────────────────────────────
 
@@ -81,7 +82,7 @@ export function runHealthChecks(
     issues.push({
       id: 'significant-loss', severity: 'error',
       title: `Forecast loss of €${Math.round(lossAmt).toLocaleString('en-IE')} (${lossPct}%)`,
-      detail: 'EFC significantly exceeds adjusted contract sum. Review element forecasts and variations.',
+      detail: 'EFC significantly exceeds projected contract sum. Review element forecasts and variations.',
       href: 'trade',
     })
   }
@@ -92,8 +93,8 @@ export function runHealthChecks(
     const over = kpis.efc - adj
     issues.push({
       id: 'efc-over-contract', severity: 'warning',
-      title: `EFC exceeds adjusted contract sum by €${Math.round(over).toLocaleString('en-IE')}`,
-      detail: 'Estimate Final Cost is greater than Contract Sum + Approved Variations.',
+      title: `EFC exceeds projected contract sum by €${Math.round(over).toLocaleString('en-IE')}`,
+      detail: 'Estimate Final Cost is greater than Contract Sum plus expected recovery on variations.',
       href: 'trade',
     })
   }
@@ -193,6 +194,35 @@ export function runHealthChecks(
       id: 'vars-uncoded-cost', severity: 'warning',
       title: `${uncodedApproved.length} approved variation${uncodedApproved.length > 1 ? 's have' : ' has'} no coded cost`,
       detail: uncodedApproved.slice(0, 4).map(v => v.ref).join(', ') + ` carry €${Math.round(est).toLocaleString('en-IE')} estimated cost with no coded lines, so EFC may be understated. Code lines to the VO.`,
+      href: 'variations',
+    })
+  }
+
+  // Value counted ahead of approval with no cost against it flatters the margin
+  const euro = (n: number) => `€${Math.round(n).toLocaleString('en-IE')}`
+  const aheadNoCost = coded.filter(v => v.expected - v.approved > 0 && v.coded_cost === 0)
+  if (aheadNoCost.length > 0) {
+    const val = aheadNoCost.reduce((s, v) => s + v.expected - v.approved, 0)
+    issues.push({
+      id: 'vars-expected-no-cost', severity: 'warning',
+      title: `${euro(val)} expected recovery has no coded cost`,
+      detail: aheadNoCost.slice(0, 4).map(v => v.ref).join(', ') + ` ${aheadNoCost.length === 1 ? 'counts' : 'count'} unapproved value in the projected contract sum with no cost lines coded, so margin may be overstated. Code the cost to the VO.`,
+      href: 'variations',
+    })
+  }
+
+  // Expected recovery outside what was claimed or already approved
+  const overClaim = coded.filter(v => v.expected > v.claimed + 0.5 && v.expected > v.approved + 0.5)
+  const underAppr = coded.filter(v => v.expected < v.approved - 0.5)
+  if (overClaim.length + underAppr.length > 0) {
+    const say = [
+      ...overClaim.map(v => `${v.ref} expects ${euro(v.expected)} on a claim of ${euro(v.claimed)}`),
+      ...underAppr.map(v => `${v.ref} expects ${euro(v.expected)} with ${euro(v.approved)} approved`),
+    ]
+    issues.push({
+      id: 'vars-expected-range', severity: 'warning',
+      title: `Expected recovery out of range on ${say.length} variation${say.length > 1 ? 's' : ''}`,
+      detail: say.slice(0, 3).join(', ') + '. Check the claimed, approved and expected values.',
       href: 'variations',
     })
   }

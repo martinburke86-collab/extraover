@@ -1,6 +1,7 @@
 import { db } from './db'
 import { calcPrelimAmount, prelimsProgramme, programmeDrift, lumpLooksTwice, asLumpBasis } from './prelimCalc'
 import type { LumpBasis, PrelimsProgramme, ProgrammeDrift } from './prelimCalc'
+import { approvedValue, claimedValue, expectedRecovery } from './variationValue'
 export { calcPrelimAmount } from './prelimCalc'
 
 export interface PrelimItem {
@@ -58,6 +59,9 @@ export interface TradeSummary {
 export interface DashboardKPIs {
   projectName: string
   contractSum: number; approvedVars: number; adjustedSum: number
+  // v62: expected recovery on all variations, approved or not, and the
+  // contract sum with it. Margin and Projected P/L are measured on this
+  expectedVars: number; projectedSum: number
   originalBudget: number; originalMargin: number
   efc: number; forecastMargin: number; forecastMarginPct: number; savingsOverrun: number
   riskValue: number; opportunityValue: number; mostLikelyMargin: number
@@ -73,6 +77,7 @@ export interface DashboardKPIs {
 
 export interface VariationCodedSummary {
   id: string; ref: string; status: string
+  claimed: number; approved: number; expected: number
   cost_estimate: number; coded_cost: number
 }
 
@@ -216,23 +221,29 @@ export async function getPrelimsReconciliation(projectId: string, trades: TradeS
   }
 }
 
-// ── Adjusted contract sum, the one copy ───────────────────────────────────
-// Contract sum plus approved variations. Once the variations register is in
-// use it drives approved vars; the settings field is only a fallback for
-// register-less projects.
-export async function getAdjustedSum(projectId: string, proj?: any):
-  Promise<{ contractSum: number; approvedVars: number; adjustedSum: number }> {
+// ── Adjusted and projected contract sum, the one copy ─────────────────────
+// Adjusted  = contract sum + approved variations.
+// Projected = contract sum + expected recovery on every variation (v62), so
+// it carries what the QS expects on claims not yet approved. With nothing
+// entered as expected the two are the same figure.
+// Once the variations register is in use it drives both; the settings field
+// is only a fallback for register-less projects.
+export interface ContractSums {
+  contractSum: number; approvedVars: number; adjustedSum: number
+  expectedVars: number; projectedSum: number
+}
+export async function getAdjustedSum(projectId: string, proj?: any): Promise<ContractSums> {
   const p = proj ?? (await db.execute({ sql: 'SELECT contract_sum, approved_vars FROM projects WHERE id=?', args: [projectId] })).rows[0] as any
-  const varAgg = await db.execute({
-    sql: `SELECT COUNT(*) as n,
-                 SUM(CASE WHEN status='Approved' THEN income_value ELSE 0 END) as appr
-          FROM variations WHERE project_id=?`,
+  const r = await db.execute({
+    sql: `SELECT status, income_value, approved_value, expected_recovery FROM variations WHERE project_id=?`,
     args: [projectId],
   })
-  const va = varAgg.rows[0] as any
+  const rows = r.rows as any[]
   const contractSum  = Number(p?.contract_sum) || 0
-  const approvedVars = Number(va?.n) > 0 ? (Number(va?.appr) || 0) : (Number(p?.approved_vars) || 0)
-  return { contractSum, approvedVars, adjustedSum: contractSum + approvedVars }
+  const approvedVars = rows.length > 0 ? rows.reduce((s, v) => s + approvedValue(v), 0) : (Number(p?.approved_vars) || 0)
+  const expectedVars = rows.length > 0 ? rows.reduce((s, v) => s + expectedRecovery(v), 0) : approvedVars
+  return { contractSum, approvedVars, adjustedSum: contractSum + approvedVars,
+    expectedVars, projectedSum: contractSum + expectedVars }
 }
 
 // ── Trade summaries with full EFC breakdown ──────────────────────────────
@@ -339,16 +350,16 @@ export async function getTradeSummaries(projectId: string): Promise<TradeSummary
   })
 
   // Projected P/L = projected final value less EFC. The contract sum is not
-  // held by element, so the adjusted contract sum is shared out by budget
+  // held by element, so the projected contract sum is shared out by budget
   // (by EFC when no budgets are set). The elements then add up to the
   // dashboard's forecast margin. Value certified to date is not used.
-  const { adjustedSum } = await getAdjustedSum(projectId, proj)
+  const { projectedSum } = await getAdjustedSum(projectId, proj)
   const totalBudget = rows.reduce((s, r) => s + Math.max(0, r.budget), 0)
   const totalEfc    = rows.reduce((s, r) => s + Math.max(0, r.efc), 0)
   return rows.map(r => {
     const valueShare = totalBudget > 0 ? Math.max(0, r.budget) / totalBudget
       : totalEfc > 0 ? Math.max(0, r.efc) / totalEfc : 0
-    const finalValue  = adjustedSum * valueShare
+    const finalValue  = projectedSum * valueShare
     const projectedPL = finalValue - r.efc
     return { ...r, valueShare, finalValue, projectedPL, plPct: finalValue ? projectedPL / finalValue : 0 }
   })
@@ -361,14 +372,14 @@ export async function getDashboardKPIs(projectId: string): Promise<DashboardKPIs
   if (!p) throw new Error('Project not found')
 
   const projectName    = String(p.name || "")
-  const { contractSum, approvedVars, adjustedSum } = await getAdjustedSum(projectId, p)
+  const { contractSum, approvedVars, adjustedSum, expectedVars, projectedSum } = await getAdjustedSum(projectId, p)
   const originalBudget = Number(p.original_budget) || 0
   const originalMargin = Number(p.original_margin) || 0
 
   const trades          = await getTradeSummaries(projectId)
   const efc             = trades.reduce((s, t) => s + t.efc, 0)
-  const forecastMargin  = adjustedSum - efc
-  const forecastMarginPct = adjustedSum ? forecastMargin / adjustedSum : 0
+  const forecastMargin  = projectedSum - efc
+  const forecastMarginPct = projectedSum ? forecastMargin / projectedSum : 0
   const savingsOverrun  = forecastMargin - originalMargin
   const postedCostTotal = trades.reduce((s, t) => s + t.postedCost, 0)
   const accrualsTotal   = trades.reduce((s, t) => s + t.accruals, 0)
@@ -400,17 +411,15 @@ export async function getDashboardKPIs(projectId: string): Promise<DashboardKPIs
 
   // Variations
   const varsR = await db.execute({
-    sql: `SELECT status, SUM(income_value) as income, SUM(cost_estimate) as cost_est
-          FROM variations WHERE project_id=? GROUP BY status`,
+    sql: `SELECT status, income_value, approved_value, cost_estimate FROM variations WHERE project_id=?`,
     args: [projectId],
   })
   let approvedVarsIncome = 0, submittedVarsIncome = 0, totalVarsCostEst = 0
   for (const r of varsR.rows as any[]) {
-    if (r.status === 'Approved') approvedVarsIncome += Number(r.income) || 0
-    else if (r.status === 'Submitted' || r.status === 'Pending') submittedVarsIncome += Number(r.income) || 0
-    totalVarsCostEst += Number(r.cost_est) || 0
+    approvedVarsIncome += approvedValue(r)
+    if (r.status === 'Submitted' || r.status === 'Pending') submittedVarsIncome += Number(r.income_value) || 0
+    totalVarsCostEst += Number(r.cost_estimate) || 0
   }
-
 
   // Retention position: what the employer holds against us vs what we hold against subs
   const employerRetention = (Number(vp?.cumul_certified) || 0) * (Number(p.retention_pct ?? 3)) / 100
@@ -423,7 +432,7 @@ export async function getDashboardKPIs(projectId: string): Promise<DashboardKPIs
   const subRetentionHeld = (subRetR.rows as any[]).reduce(
     (t, r) => t + (Number(r.gross) || 0) * (Number(r.pct) || 0) / 100, 0)
   return {
-    projectName, contractSum, approvedVars, adjustedSum, originalBudget, originalMargin,
+    projectName, contractSum, approvedVars, adjustedSum, expectedVars, projectedSum, originalBudget, originalMargin,
     efc, forecastMargin, forecastMarginPct, savingsOverrun,
     riskValue, opportunityValue, mostLikelyMargin,
     totalClaimed, cumulCertified, revenueReceived, totalPaid, cashPosition,
@@ -444,7 +453,7 @@ export async function getDashboardKPIs(projectId: string): Promise<DashboardKPIs
 // -- Variation coded-cost summaries (for register, checks and reconciliation) --
 export async function getVariationCodedSummaries(projectId: string): Promise<VariationCodedSummary[]> {
   const [varsR, ctdR, commR, fcstR] = await Promise.all([
-    db.execute({ sql: `SELECT id, ref, status, cost_estimate FROM variations WHERE project_id=?`, args: [projectId] }),
+    db.execute({ sql: `SELECT id, ref, status, cost_estimate, income_value, approved_value, expected_recovery FROM variations WHERE project_id=?`, args: [projectId] }),
     db.execute({
       sql: `SELECT variation_id, SUM(posted_cost + accruals + sub_recon) as amt
             FROM cost_lines WHERE project_id=? AND variation_id IS NOT NULL GROUP BY variation_id`,
@@ -465,6 +474,7 @@ export async function getVariationCodedSummaries(projectId: string): Promise<Var
   const a = toMap(ctdR.rows as any[]), c = toMap(commR.rows as any[]), f = toMap(fcstR.rows as any[])
   return (varsR.rows as any[]).map(v => ({
     id: String(v.id), ref: String(v.ref), status: String(v.status || ''),
+    claimed: claimedValue(v), approved: approvedValue(v), expected: expectedRecovery(v),
     cost_estimate: Number(v.cost_estimate) || 0,
     coded_cost: (a[v.id] || 0) + (c[v.id] || 0) + (f[v.id] || 0),
   }))
