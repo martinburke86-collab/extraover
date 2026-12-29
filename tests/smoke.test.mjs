@@ -489,6 +489,66 @@ test('a lock snapshots the dashboard EFC', async () => {
   assert.equal(locked.length, 1); assert.equal(locked[0].efc, kpis.efc)
 })
 
+test('prelims: orders and lump cost count once, weeks follow the period, programme moves only when told', async () => {
+  // 10 week job, 4 weeks in. One weekly item, one lump holding its whole forecast, one lump on the old "to go" basis
+  const day = n => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + n)).toISOString().slice(0, 10)
+  const p = (await owner.post('/api/projects', { name: 'Prelims', code: 'PRE', contractSum: 100000, startDate: day(-28), finishDate: day(42),
+    selectedElements: ['Preliminaries'], budgets: { Preliminaries: 1800 } })).json.id
+  const url = `/api/projects/${p}`
+  for (const code of ['PX1', 'PX2', 'PX3'])
+    assert.equal((await owner.post(`${url}/cost-codes`, { code, description: code, trade: 'Preliminaries' })).status, 200)
+  const item = (cost_code, extra) => owner.post(`${url}/prelims`, { section: 'Other', description: cost_code, cost_code, qty: 1, ...extra })
+  assert.equal((await item('PX1', { unit: 'Weeks', rate: 100, budget: 1000, start_week: 1, finish_week: 10 })).status, 200)
+  assert.equal((await item('PX2', { unit: 'nr', rate: 500, budget: 500 })).status, 200)
+  assert.equal((await item('PX3', { unit: 'nr', rate: 300, budget: 300, lump_basis: 'remaining' })).status, 200)
+  const pre = async () => (await dash(p)).trades.find(t => t.trade === 'Preliminaries')
+  const sheet = async () => Object.fromEntries((await owner.get(`${url}/prelims`)).json.items.map(i => [i.cost_code, i]))
+  const issues = async () => (await dash(p)).healthIssues.map(i => i.id)
+
+  // Nothing spent: 6 weeks at 100, plus both lumps
+  assert.deepEqual([(await pre()).uncommitted, (await pre()).efc], [1400, 1400])
+  assert.equal((await sheet()).PX2.lump_basis, 'total')
+
+  // The lump invoice and an order for part of the weekly hire land. Neither is counted twice
+  assert.equal((await owner.post(`${url}/cost-to-date`, { code: 'PX2', postedCost: 500 })).status, 200)
+  assert.equal((await owner.post(`${url}/committed`, { code: 'PX1', supplier: 'Hire', total: 250 })).status, 200)
+  let t = await pre()
+  assert.deepEqual([t.totalCTD, t.committed, t.uncommitted, t.efc], [500, 250, 650, 1400])
+  assert.equal(t.efc, t.totalCTD + t.committed + t.uncommitted)
+
+  // A "to go" lump is left as typed, and flagged once cost lands on it
+  assert.ok(!(await issues()).includes('prelims-lump-twice'))
+  assert.equal((await owner.post(`${url}/cost-to-date`, { code: 'PX3', postedCost: 300 })).status, 200)
+  assert.equal((await pre()).efc, 1700); assert.ok((await issues()).includes('prelims-lump-twice'))
+  const px3 = (await sheet()).PX3
+  assert.equal((await owner.patch(`${url}/prelims`, { ...px3, lump_basis: 'total' })).status, 200)
+  assert.equal((await pre()).efc, 1400); assert.ok(!(await issues()).includes('prelims-lump-twice'))
+
+  // Two weeks added to the programme in Settings: no finish week moves, the check says what moving would do
+  assert.ok(!(await issues()).includes('prelims-programme-weeks'))
+  assert.equal((await owner.patch(`${url}/settings`, { name: 'Prelims', code: 'PRE', client: '', contractType: '', preparedBy: '', contractSum: 100000, approvedVars: 0, originalBudget: 0, originalMargin: 0,
+    contractStart: day(-28), contractFinish: day(42), revisedStart: day(-28), revisedFinish: day(56) })).status, 200)
+  assert.equal((await pre()).efc, 1400)
+  const flag = (await dash(p)).healthIssues.find(i => i.id === 'prelims-programme-weeks')
+  assert.match(flag.title, /stop at week 10.*week 12/); assert.match(flag.detail, /adds €200/)
+  assert.equal((await owner.post(`${url}/prelims/align`, { to: 11 })).status, 409)
+  assert.equal((await pre()).efc, 1400)
+  const moved = await owner.post(`${url}/prelims/align`, { to: 12 })
+  assert.deepEqual([moved.status, moved.json.moved, moved.json.effect], [200, 1, 200])
+  assert.equal((await sheet()).PX1.finish_week, 12); assert.equal((await pre()).efc, 1600)
+  assert.ok(!(await issues()).includes('prelims-programme-weeks'))
+  assert.match((await owner.get(`/${p}/audit`)).text, /Finish week/)
+
+  // The next period ended two weeks ago: weeks are held at its end, 2 elapsed, not 4
+  assert.ok(!(await issues()).includes('prelims-period-ended'))
+  assert.equal((await owner.post(`${url}/periods`, { newLabel: 'Held', newDate: day(-14), override: true })).status, 200)
+  const held = (await owner.get(`${url}/prelims`)).json
+  assert.deepEqual([held.weeksElapsed, held.programme.held, held.programme.asAt], [2, true, day(-14)])
+  t = await pre()
+  assert.deepEqual([t.uncommitted, t.efc], [750, 1800])
+  assert.ok((await issues()).includes('prelims-period-ended'))
+})
+
 test('exports are real files', async () => {
   const x = await owner.get(`/api/projects/${demo}/export`), pdf = await owner.get(`/api/projects/${demo}/report`)
   assert.equal(x.buf.subarray(0, 2).toString(), 'PK'); assert.ok(x.buf.length > 10000)

@@ -130,7 +130,9 @@ const TRADES: DemoTrade[] = [
 ]
 
 // Preliminaries: weekly items cost rate x utilisation per week over 78 weeks.
-// Lump items carry their own invoiced / ordered / to-complete figures.
+// Lump items carry their own invoiced / ordered / to-complete figures. On the
+// sheet a lump item holds its whole forecast (basis 'total'), and Uncommitted
+// is what is left after Cost to Date and Committed.
 interface Prelim {
   code: string; section: string; desc: string
   rate: number; util?: number; adjust?: number     // weekly items; adjust = cost to date variance
@@ -272,14 +274,15 @@ export async function createDemoProject(ownerUserId: string | null, userName = '
   // stored columns stay 0.
   const setPrelims = async () => {
     for (const p of PRELIMS) {
+      const lumpTotal = p.lump ? p.lump.invoicedPrior + p.lump.invoicedNow + (p.lump.order ? Math.max(0, p.lump.order.value - p.lump.invoicedPrior - p.lump.invoicedNow) : 0) + p.lump.toComplete : 0
       const fields = [p.section, p.desc, prelimBudget(p), 0, 0, 1, p.lump ? 'nr' : 'Weeks',
-                      p.lump ? p.lump.toComplete : p.rate, p.lump ? 100 : (p.util ?? 100), 1, TOTAL_WEEKS]
+                      p.lump ? lumpTotal : p.rate, p.lump ? 100 : (p.util ?? 100), 1, TOTAL_WEEKS]
       const upd = await run(`UPDATE prelim_items SET section=?, description=?, budget=?, ctd=?, committed=?, qty=?, unit=?, rate=?,
-                               utilisation_pct=?, start_week=?, finish_week=? WHERE project_id=? AND cost_code=?`, [...fields, id, p.code])
+                               utilisation_pct=?, start_week=?, finish_week=?, lump_basis='total' WHERE project_id=? AND cost_code=?`, [...fields, id, p.code])
       if (upd.rowsAffected === 0) {
         await run(`INSERT INTO prelim_items (id, project_id, section, description, budget, ctd, committed, qty, unit, rate,
-                     utilisation_pct, start_week, finish_week, cost_code, sort_order, stage, notes)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,100,'Construction',NULL)`, [cuid(), id, ...fields, p.code])
+                     utilisation_pct, start_week, finish_week, cost_code, sort_order, stage, notes, lump_basis)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,100,'Construction',NULL,'total')`, [cuid(), id, ...fields, p.code])
       }
     }
   }

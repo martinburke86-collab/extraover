@@ -400,6 +400,9 @@ export async function runMigrations() {
     // v56: wrong-password count per email, so sign-in can pause after too many
     `CREATE TABLE IF NOT EXISTS login_attempts (email TEXT NOT NULL, at INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS login_attempts_email ON login_attempts (email, at)`,
+    // v59: how a lump prelim item's Qty x Rate is read. Rows made before v59
+    // keep 'remaining', so no existing forecast moves. New rows are written 'total'
+    `ALTER TABLE prelim_items ADD COLUMN lump_basis TEXT NOT NULL DEFAULT 'remaining'`,
   ]
   state.migrationFailures = await applyMigrations(cols)
 }

@@ -217,7 +217,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
       const method = `Method: ${METHOD_LABEL[t.forecastMethod]}`
 
       if (t.forecastMethod === 'prelims') {
-        const items = (await getPrelimItems(projectId)).filter(i => i.amount !== 0)
+        const items = (await getPrelimItems(projectId)).filter(i => i.amount || i.ctd || i.committed)
         const total = sum(items, i => i.amount)
         // An empty sheet falls back to budget remaining, as the engine does
         if (Math.abs(total - t.uncommitted) > 0.005) return {
@@ -230,11 +230,14 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
           title, scope: element, value: t.uncommitted, note: method,
           rule: 'Remaining spend on the prelims sheet',
           table: {
+            // Remaining is each item's own figure from the engine (prelimCalc.ts):
+            // weekly items are net of Committed, lump items follow their basis
             columns: [{ label: 'Code', mono: true }, { label: 'Item' }, { label: 'Qty', right: true }, { label: 'Unit' },
-              { label: 'Rate', right: true }, { label: 'Weeks', mono: true }, { label: 'Remaining', right: true }],
+              { label: 'Rate', right: true }, { label: 'Weeks', mono: true }, { label: 'Cost to Date', right: true },
+              { label: 'Committed', right: true }, { label: 'Remaining', right: true }],
             rows: items.map(i => ({ cells: [i.cost_code ?? '', i.description, String(i.qty), i.unit, i.rate,
-              i.unit.toLowerCase() === 'weeks' ? `${i.start_week} to ${i.finish_week}` : '', i.amount] })),
-            total: ['Total', null, null, null, null, null, total],
+              i.unit.toLowerCase() === 'weeks' ? `${i.start_week} to ${i.finish_week}` : '', i.ctd, i.committed, i.amount] })),
+            total: ['Total', null, null, null, null, null, sum(items, i => i.ctd), sum(items, i => i.committed), total],
           },
           source: { label: `Open ${terms.prelims}`, href: `${base}/prelims` },
         }
