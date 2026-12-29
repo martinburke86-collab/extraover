@@ -1,4 +1,7 @@
 import { db } from './db'
+import { calcPrelimAmount, prelimsProgramme, programmeDrift, lumpLooksTwice, asLumpBasis } from './prelimCalc'
+import type { LumpBasis, PrelimsProgramme, ProgrammeDrift } from './prelimCalc'
+export { calcPrelimAmount } from './prelimCalc'
 
 export interface PrelimItem {
   id: string; section: string; cost_code: string | null; description: string
@@ -8,6 +11,7 @@ export interface PrelimItem {
   ctd: number; committed: number
   qty: number; unit: string; rate: number; utilisation_pct: number
   start_week: number; finish_week: number; sort_order: number; notes: string | null
+  lump_basis: LumpBasis       // how a lump item's Qty x Rate is read, see prelimCalc.ts
   // Computed
   amount: number              // projected uncommitted remaining spend
   projected_final_cost: number  // ctd + committed + amount
@@ -26,6 +30,12 @@ export interface PrelimsReconciliation {
   unlisted: { code: string; ctd: number; committed: number }[]
   // Sheet items coded to another element's cost code
   otherElement: { code: string; trade: string; ctd: number; committed: number }[]
+  // The date weeks are counted to, and whether it is held at a period end
+  programme: PrelimsProgramme
+  // Weekly items out of step with the programme length, null when in step
+  drift: ProgrammeDrift | null
+  // Lump items that still carry their whole budget after cost has landed
+  lumpTwice: { code: string | null; description: string; landed: number; toGo: number }[]
 }
 
 export interface TradeSummary {
@@ -62,27 +72,22 @@ export interface VariationCodedSummary {
   cost_estimate: number; coded_cost: number
 }
 
-// ── Core prelim amount formula ────────────────────────────────────────────
-// If unit = Weeks:  qty × rate × remaining_weeks × (utilisation_pct/100)
-// Otherwise:        qty × rate × (utilisation_pct/100)
-export function calcPrelimAmount(
-  item: Pick<PrelimItem, 'qty'|'unit'|'rate'|'utilisation_pct'|'start_week'|'finish_week'>,
-  weeksElapsed: number
-): number {
-  const util = item.utilisation_pct / 100
-  if (item.unit.toLowerCase() === 'weeks') {
-    const currentWeek    = Math.max(weeksElapsed, item.start_week - 1)
-    const remainingWeeks = Math.max(0, item.finish_week - currentWeek)
-    return item.qty * item.rate * remainingWeeks * util
-  }
-  return item.qty * item.rate * util
-}
-
-function weeksFromDate(revisedStart: string | null): number {
-  if (!revisedStart) return 0
-  const start = new Date(revisedStart)
-  const today = new Date()
-  return Math.max(0, Math.floor((today.getTime() - start.getTime()) / (7 * 24 * 60 * 60 * 1000)))
+// ── Programme position for the prelims sheet ──────────────────────────────
+// The one place weeks elapsed are worked out, for the engine and the sheet.
+export async function getPrelimsProgramme(projectId: string): Promise<PrelimsProgramme> {
+  const [projR, perR] = await Promise.all([
+    db.execute({ sql: 'SELECT revised_start, revised_finish FROM projects WHERE id=?', args: [projectId] }),
+    db.execute({
+      sql: `SELECT (SELECT period_date FROM report_periods WHERE project_id=? AND is_current=1
+                    ORDER BY period_date DESC LIMIT 1) as period_end,
+                   (SELECT COUNT(*) FROM report_periods WHERE project_id=? AND locked_at IS NOT NULL) as locked`,
+      args: [projectId, projectId],
+    }),
+  ])
+  const p = projR.rows[0] as any, per = perR.rows[0] as any
+  return prelimsProgramme(
+    p?.revised_start ? String(p.revised_start) : null, p?.revised_finish ? String(p.revised_finish) : null,
+    per?.period_end ? String(per.period_end) : null, Number(per?.locked) || 0)
 }
 
 async function getCodeTotals(projectId: string): Promise<Record<string, CodeTotals>> {
@@ -119,7 +124,8 @@ function buildPrelimItems(rows: any[], codes: Record<string, CodeTotals>, weeksE
       : base.budget > 0 ? (Number(item.budget) || 0) / base.budget : 1 / base.n
     const ctd       = totals ? totals.ctd * share : 0
     const committed = totals ? totals.committed * share : 0
-    const amount = calcPrelimAmount(item, weeksElapsed)
+    const lump_basis = asLumpBasis(item.lump_basis)
+    const amount = calcPrelimAmount({ ...item, lump_basis, ctd, committed }, weeksElapsed)
     const pfc    = ctd + committed + amount
     return {
       id: item.id, section: item.section, cost_code: item.cost_code,
@@ -128,7 +134,7 @@ function buildPrelimItems(rows: any[], codes: Record<string, CodeTotals>, weeksE
       qty: Number(item.qty), unit: item.unit, rate: Number(item.rate),
       utilisation_pct: Number(item.utilisation_pct),
       start_week: Number(item.start_week), finish_week: Number(item.finish_week),
-      sort_order: Number(item.sort_order), notes: item.notes,
+      sort_order: Number(item.sort_order), notes: item.notes, lump_basis,
       amount, projected_final_cost: pfc,
       vs_budget: Number(item.budget) ? Number(item.budget) - pfc : 0,
     }
@@ -137,10 +143,8 @@ function buildPrelimItems(rows: any[], codes: Record<string, CodeTotals>, weeksE
 
 // ── Prelim items with computed columns ───────────────────────────────────
 export async function getPrelimItems(projectId: string): Promise<PrelimItem[]> {
-  const projR = await db.execute({ sql: 'SELECT revised_start FROM projects WHERE id=?', args: [projectId] })
-  const weeksElapsed = weeksFromDate((projR.rows[0] as any)?.revised_start)
-
-  const [result, codes] = await Promise.all([
+  const [{ weeksElapsed }, result, codes] = await Promise.all([
+    getPrelimsProgramme(projectId),
     db.execute({ sql: 'SELECT * FROM prelim_items WHERE project_id=? ORDER BY sort_order', args: [projectId] }),
     getCodeTotals(projectId),
   ])
@@ -156,12 +160,12 @@ export function findPrelimsTrade(trades: TradeSummary[]): TradeSummary | undefin
 
 // ── Prelims sheet vs Preliminaries element reconciliation ────────────────
 export async function getPrelimsReconciliation(projectId: string, trades: TradeSummary[]): Promise<PrelimsReconciliation> {
-  const projR = await db.execute({ sql: 'SELECT revised_start FROM projects WHERE id=?', args: [projectId] })
-  const weeksElapsed = weeksFromDate((projR.rows[0] as any)?.revised_start)
-  const [result, codes] = await Promise.all([
+  const [programme, result, codes] = await Promise.all([
+    getPrelimsProgramme(projectId),
     db.execute({ sql: 'SELECT * FROM prelim_items WHERE project_id=? ORDER BY sort_order', args: [projectId] }),
     getCodeTotals(projectId),
   ])
+  const { weeksElapsed } = programme
   const rows  = result.rows as any[]
   const items = buildPrelimItems(rows, codes, weeksElapsed)
   const prelimsTrade = findPrelimsTrade(trades)
@@ -200,6 +204,11 @@ export async function getPrelimsReconciliation(projectId: string, trades: TradeS
     detailPFC:    items.reduce((s, i) => s + i.projected_final_cost, 0),
     tradeMethod:  prelimsTrade ? prelimsTrade.forecastMethod : null,
     sheetOnly, unlisted, otherElement,
+    programme,
+    drift: programmeDrift(items, programme.totalWeeks, weeksElapsed),
+    lumpTwice: items.filter(lumpLooksTwice).map(i => ({
+      code: i.cost_code, description: i.description, landed: i.ctd + i.committed, toGo: i.amount,
+    })),
   }
 }
 
@@ -207,7 +216,7 @@ export async function getPrelimsReconciliation(projectId: string, trades: TradeS
 export async function getTradeSummaries(projectId: string): Promise<TradeSummary[]> {
   const projR = await db.execute({ sql: 'SELECT * FROM projects WHERE id=?', args: [projectId] })
   const proj  = projR.rows[0] as any
-  const weeksElapsed = weeksFromDate(proj?.revised_start)
+  const { weeksElapsed } = await getPrelimsProgramme(projectId)
 
   const tradesR = await db.execute({
     sql: 'SELECT * FROM trades WHERE project_id=? ORDER BY sort_order', args: [projectId],
@@ -275,7 +284,7 @@ export async function getTradeSummaries(projectId: string): Promise<TradeSummary
 
     let uncommitted = 0
     if (method === 'prelims') {
-      // Uncommitted = the prelims sheet's remaining spend (qty x rate x weeks).
+      // Uncommitted = the prelims sheet's remaining spend, item by item (prelimCalc.ts).
       // If the sheet is not filled in yet, fall back to budget remaining.
       if (prelimSheetInUse) {
         uncommitted = prelimUncommitted

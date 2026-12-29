@@ -308,8 +308,8 @@ export async function POST(_: Request, props: { params: Promise<{ id: string }> 
     await db.execute({
       sql: `INSERT INTO prelim_items
               (id, project_id, sort_order, stage, section, description, cost_code, budget,
-               ctd, committed, utilisation_pct, qty, unit, rate, start_week, finish_week, notes)
-            VALUES (?,?,?,?,?,?,?,0,0,0,100,?,?,?,NULL,NULL,NULL)`,
+               ctd, committed, utilisation_pct, qty, unit, rate, start_week, finish_week, notes, lump_basis)
+            VALUES (?,?,?,?,?,?,?,0,0,0,100,?,?,?,NULL,NULL,NULL,'total')`,
       args: [cuid(), params.id, sortOrder++, item.stage, item.section, item.description, item.code,
              item.qty, item.unit, item.rate],
     })

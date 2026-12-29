@@ -26,6 +26,7 @@ and value, so treat every change as a production change.
 - `src/app/api/projects/[id]/<resource>/route.ts` REST routes, each calls `initDB()`
 - `src/lib/db.ts` schema (`initDB`, `initPrelimsTable`) and `runMigrations()`
 - `src/lib/calculations.ts` trade summaries and dashboard KPI engine
+- `src/lib/prelimCalc.ts` prelims Uncommitted formulas and programme weeks, no database access
 - `src/lib/healthCheck.ts` reconciliation checks; `projectHealth.ts`
   `getProjectHealth()` gathers the facts and runs them. The dashboard,
   portfolio, Checks page and lock route all use it, never assemble them again
@@ -62,6 +63,14 @@ takes only its Uncommitted from the prelims sheet; its Cost to Date and
 Committed are the lines on its codes like any other trade. The sheet's CTD
 and Committed columns are read-only, derived from the lines on each item's
 cost code (v51). Never write `prelim_items.ctd` / `committed` from input.
+Prelims Uncommitted is worked out per item in `src/lib/prelimCalc.ts`, the one
+copy used by the engine and the sheet (v59): weekly = rate x weeks left, less
+Committed; lump on basis `total` = Qty x Rate less Cost to Date and Committed;
+lump on basis `remaining` = Qty x Rate as typed (every pre-v59 row). Weeks are
+counted to today, or held at the current period end once it has passed and a
+period has been locked (`getPrelimsProgramme`). Never move a finish week
+except by the QS's own action: programme changes are flagged, not applied.
+Write `lump_basis` on every `prelim_items` INSERT.
 
 ### 2. Named-column INSERTs and ALTER-only migrations
 - Never write positional `INSERT INTO table VALUES (...)` on `cost_lines`,
@@ -99,7 +108,7 @@ for them, and add a health check when two sources can drift.
 ### 5. Release discipline
 Every release that goes to main:
 - Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v58`) to the next number.
+  `ExtraOver v59`) to the next number.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 
