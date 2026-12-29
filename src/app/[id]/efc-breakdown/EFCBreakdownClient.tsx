@@ -1,6 +1,6 @@
 'use client'
 import { useState, useMemo } from 'react'
-import { fmt, clx, CATEGORY_COLOURS } from '@/lib/utils'
+import { fmt, clx, CATEGORIES, CATEGORY_COLOURS } from '@/lib/utils'
 import { PageHeader, Badge } from '@/components/ui'
 
 type Line = {
@@ -244,7 +244,6 @@ function ByCostCode({ lines }: { lines: Line[] }) {
 
 // ─── By Type ─────────────────────────────────────────────────────────────────
 function ByType({ lines }: { lines: Line[] }) {
-  const ORDER = ['Labour', 'Materials', 'Subcontractor', 'Indirect', 'Unassigned']
 
   const groups = useMemo(() => {
     const m: Record<string, { ctd: number; committed: number; forecast: number; efc: number; count: number }> = {}
@@ -257,7 +256,10 @@ function ByType({ lines }: { lines: Line[] }) {
       m[key].efc       += l.efc
       m[key].count     += 1
     })
-    return ORDER
+    // Every category in use gets a row, so the total always matches the lines
+    const known: string[] = [...CATEGORIES]
+    const others = Object.keys(m).filter(k => !known.includes(k) && k !== 'Unassigned').sort()
+    return [...known, ...others, 'Unassigned']
       .filter(k => m[k])
       .map(k => [k, m[k]] as [string, typeof m[string]])
   }, [lines])

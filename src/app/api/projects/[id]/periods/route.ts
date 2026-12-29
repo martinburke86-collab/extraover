@@ -8,7 +8,8 @@ import { requireProjectApi } from '@/lib/apiAuth'
 export const dynamic = 'force-dynamic'
 
 // GET — all periods + snapshots for a project
-export async function GET(_: Request, { params }: { params: { id: string } }) {
+export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'viewer')
   if (!guard.ok) return guard.res
   await initDB()
@@ -60,7 +61,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 }
 
 // POST — lock current period and roll to next
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

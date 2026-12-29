@@ -4,7 +4,8 @@ import { initDB, db } from '@/lib/db'
 import SettingsClient from './SettingsClient'
 export const dynamic = 'force-dynamic'
 
-export default async function SettingsPage({ params }: { params: { id: string } }) {
+export default async function SettingsPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'owner')
   await initDB()
   const r = await db.execute({ sql: `SELECT * FROM projects WHERE id=?`, args: [params.id] })

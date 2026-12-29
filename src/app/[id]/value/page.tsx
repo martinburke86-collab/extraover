@@ -3,7 +3,8 @@ import { initDB, db } from '@/lib/db'
 import ValueClient from './ValueClient'
 export const dynamic = 'force-dynamic'
 
-export default async function ValuePage({ params }: { params: { id: string } }) {
+export default async function ValuePage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const [vpResult, projResult] = await Promise.all([

@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import { requireProjectApi } from '@/lib/apiAuth'
 
-export async function GET(_: Request, { params }: { params: { id: string } }) {
+export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'viewer')
   if (!guard.ok) return guard.res
   await initDB()
@@ -15,7 +16,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 }
 
 // PUT — upsert a band (start/finish/shape for a trade)
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
+export async function PUT(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -39,7 +41,8 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 }
 
 // PATCH — upsert or delete a monthly cell amount (trade override OR income item)
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

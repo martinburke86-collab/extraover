@@ -4,7 +4,8 @@ import { db, initDB, cuid } from '@/lib/db'
 import { writeAudit, auditChanges, auditMoney } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
 
-export async function GET(_: Request, { params }: { params: { id: string } }) {
+export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'viewer')
   if (!guard.ok) return guard.res
   await initDB()
@@ -44,7 +45,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   return NextResponse.json(enriched)
 }
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -89,7 +91,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   return NextResponse.json({ id, ref })
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -130,7 +133,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   return NextResponse.json({ ok: true })
 }
 
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

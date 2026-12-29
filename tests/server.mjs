@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PASSWORD = 'smoke-test-password'
+export const SECRET = 'smoke-test-secret'
 
 const freePort = () => new Promise((resolve, reject) => {
   const s = createServer().once('error', reject)
@@ -25,7 +26,7 @@ export async function start() {
   let log = ''
   const child = spawn(process.execPath, [path.join(ROOT, 'node_modules/next/dist/bin/next'), 'start', ROOT, '-p', String(port)], {
     cwd: dir,
-    env: { ...process.env, NODE_ENV: 'production', TURSO_DATABASE_URL: '', TURSO_AUTH_TOKEN: '', NEXTAUTH_SECRET: 'smoke-test-secret' },
+    env: { ...process.env, NODE_ENV: 'production', TURSO_DATABASE_URL: '', TURSO_AUTH_TOKEN: '', NEXTAUTH_SECRET: SECRET },
   })
   child.stdout.on('data', d => { log += d }); child.stderr.on('data', d => { log += d })
   const stop = async () => {
@@ -48,6 +49,12 @@ export async function start() {
       return { status: res.status, headers: res.headers, buf, text, json }
     }
     return {
+      upload: async (url, fields) => {
+        const form = new FormData()
+        for (const [k, v] of Object.entries(fields)) v instanceof Blob ? form.append(k, v, v.name ?? 'file.csv') : form.append(k, v)
+        const res = await fetch(base + url, { method: 'POST', headers: { cookie }, body: form })
+        return { status: res.status, json: await res.json().catch(() => null) }
+      },
       get: u => send('GET', u), post: (u, b = {}) => send('POST', u, b), patch: (u, b = {}) => send('PATCH', u, b),
       put: (u, b = {}) => send('PUT', u, b), del: (u, b) => send('DELETE', u, b), send,
     }
@@ -71,5 +78,5 @@ export async function start() {
     if (!existsSync(file) || statSync(file).size === 0) throw new Error('The app is not using the test database. Stopped.')
   } catch (e) { await stop(); throw e }
 
-  return { base, client, signIn, stop, PASSWORD, log: () => log }
+  return { base, dbFile: path.join(dir, 'cvr.db'), client, signIn, stop, PASSWORD, log: () => log }
 }

@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import * as XLSX from 'xlsx'
+import { removeElement } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
 
 // GET — list all trades for this project
-export async function GET(_: Request, { params }: { params: { id: string } }) {
+export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'viewer')
   if (!guard.ok) return guard.res
   await initDB()
@@ -16,7 +18,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 }
 
 // POST — upload CSV/XLSX to add/replace elements (trades)
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -43,10 +46,6 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const updated:  string[] = []
   const errors:   string[] = []
 
-  if (mode === 'replace') {
-    await db.execute({ sql: 'DELETE FROM trades WHERE project_id=?', args: [params.id] })
-  }
-
   // Get existing trades to check for duplicates
   const existingR = await db.execute({
     sql: 'SELECT id, name FROM trades WHERE project_id=?',
@@ -68,11 +67,12 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const code      = String(row.code_prefix || row.code || '').trim()
 
     const existing = existingMap.get(name.toLowerCase())
-    if (existing && mode === 'add') {
-      // Update budget only
+    if (existing) {
+      // Update budget only, in both modes: an element's value certified and
+      // forecast method are entered elsewhere and must survive an import
       await db.execute({
-        sql: 'UPDATE trades SET budget=? WHERE id=?',
-        args: [budget || 0, existing],
+        sql: 'UPDATE trades SET budget=? WHERE id=? AND project_id=?',
+        args: [budget || 0, existing, params.id],
       })
       updated.push(name)
     } else if (!existing) {
@@ -85,6 +85,16 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       })
       inserted.push(name)
       sortOrder++
+    }
+  }
+
+  // Replace: elements missing from the file are removed, unless they carry cost
+  if (mode === 'replace') {
+    const inFile = new Set(norm.map(row => String(row.name || row.element || row.trade || row.section || '').trim().toLowerCase()))
+    for (const [name, id] of existingMap) {
+      if (inFile.has(name)) continue
+      const gone = await removeElement(params.id, id)
+      if (!gone.ok) errors.push(`Kept: ${gone.error}`)
     }
   }
 
@@ -114,7 +124,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 }
 
 // PATCH — update a single trade's budget
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -144,14 +155,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 // DELETE — remove a trade element
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
   const { tradeId } = await req.json()
-  await db.execute({
-    sql: 'DELETE FROM trades WHERE id=? AND project_id=?',
-    args: [tradeId, params.id],
-  })
+  const gone = await removeElement(params.id, String(tradeId))
+  if (!gone.ok) return NextResponse.json({ error: gone.error }, { status: 409 })
   return NextResponse.json({ ok: true })
 }

@@ -12,7 +12,7 @@ Logged from architecture review, April 2026. These are known issues to address i
 The current migration approach wraps every `ALTER TABLE` in a silent `try/catch`. This masks real errors — if a column fails to add due to a constraint issue rather than "already exists", the app continues with a broken schema and no log.
 
 **Fix:**
-- Log migration failures to console with the SQL that failed and the error message
+- Done in v55: failures other than "duplicate column" are logged with the SQL and the error
 - Add a `schema_migrations` table to track which migrations have been applied (idempotent runner)
 - Consider migrating to `drizzle-kit` or a lightweight migration tracker like `umzug`
 
@@ -74,3 +74,9 @@ Prisma is installed but bypassed in favour of raw `@libsql/client`. Migrating mi
 ---
 
 *Last updated: April 2026*
+
+### Unused packages
+`next-auth`, `sql.js`, `zustand`, `react-hook-form`, `date-fns`,
+`tailwind-merge`, `clsx` and `@tanstack/react-query` are installed but nothing
+imports them (checked at v56). Remove them in one go and
+run the full test suite.

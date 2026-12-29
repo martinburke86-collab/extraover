@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import * as XLSX from 'xlsx'
+import { elementNames } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { matchCategory } from '@/lib/utils'
 
 type ImportType = 'cost-codes' | 'committed' | 'forecast' | 'prelims'
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -49,24 +52,32 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   // ══════════════════════════════════════════════════════════════════════
   if (type === 'cost-codes') {
+    const elements = new Map((await elementNames(pid)).map(n => [n.toLowerCase(), n]))
     for (let i = 0; i < norm.length; i++) {
       const r    = norm[i]
       const code = String(r.code ?? r.cost_code ?? '').trim()
       const desc = String(r.description ?? r.desc ?? '').trim()
-      const trade= String(r.trade ?? r.trade_element ?? r.element ?? '').trim()
+      const typed= String(r.trade ?? r.trade_element ?? r.element ?? '').trim()
+      // Match the project's own spelling. An element the project does not have
+      // is not stored: a code on it would be left out of every total
+      const trade= elements.get(typed.toLowerCase()) ?? ''
       const notes= String(r.notes ?? r.note ?? '').trim()
+      const category = matchCategory(r.category)
 
       if (!code || !desc) { skipped++; continue }
+      if (typed && !trade) errors.push(`Row ${i + 2}: Element "${typed}" is not on this project, left as it was`)
+      if (category === null) errors.push(`Row ${i + 2}: Category "${r.category}" not recognised, left as it was`)
 
       try {
+        // A blank or missing column keeps what the code already has
         await db.execute({
           sql:  `INSERT INTO cost_codes (id, project_id, code, description, trade, category, notes) VALUES (?,?,?,?,?,?,?)
                  ON CONFLICT(project_id, code) DO UPDATE SET
                    description=excluded.description,
-                   trade=excluded.trade,
-                   category=excluded.category,
-                   notes=excluded.notes`,
-          args: [cuid(), pid, code, desc, trade, '', notes || null],
+                   trade=COALESCE(NULLIF(excluded.trade, ''), trade),
+                   category=COALESCE(NULLIF(excluded.category, ''), category),
+                   notes=COALESCE(excluded.notes, notes)`,
+          args: [cuid(), pid, code, desc, trade, category ?? '', notes || null],
         })
         inserted++
       } catch (e: any) {

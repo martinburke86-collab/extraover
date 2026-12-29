@@ -1,6 +1,5 @@
 import { initDB, db } from '@/lib/db'
-import { getDashboardKPIs, getTradeSummaries } from '@/lib/calculations'
-import { runHealthChecks } from '@/lib/healthCheck'
+import { getProjectHealth } from '@/lib/projectHealth'
 import { getSession } from '@/lib/getSession'
 import { redirect } from 'next/navigation'
 import PortfolioClient from './PortfolioClient'
@@ -31,48 +30,21 @@ export default async function PortfolioPage() {
 
   if (projects.length === 0) redirect('/new-project')
 
-  // Batch extras in a few queries (avoids N×3 individual queries)
   const ids = projects.map(p => p.id)
   const placeholders = ids.map(() => '?').join(',')
 
-  const [lockedR, varsR, periodR] = await Promise.all([
-    db.execute({
-      sql: `SELECT project_id, COUNT(*) as n FROM report_periods
-            WHERE project_id IN (${placeholders}) AND locked_at IS NOT NULL
-            GROUP BY project_id`,
-      args: ids,
-    }),
-    db.execute({
-      sql: `SELECT project_id, COUNT(*) as n FROM variations
-            WHERE project_id IN (${placeholders}) GROUP BY project_id`,
-      args: ids,
-    }),
-    db.execute({
-      sql: `SELECT project_id, label FROM report_periods
-            WHERE project_id IN (${placeholders}) AND is_current=1`,
-      args: ids,
-    }),
-  ])
-
-  const lockedMap: Record<string, number> = {}
-  const varsMap:   Record<string, number> = {}
+  const periodR = await db.execute({
+    sql: `SELECT project_id, label FROM report_periods
+          WHERE project_id IN (${placeholders}) AND is_current=1`,
+    args: ids,
+  })
   const periodMap: Record<string, string> = {}
-  lockedR.rows.forEach((r: any) => { lockedMap[r.project_id] = Number(r.n) })
-  varsR.rows.forEach((r: any)   => { varsMap[r.project_id]   = Number(r.n) })
   periodR.rows.forEach((r: any) => { periodMap[r.project_id] = String(r.label) })
 
-  // Fetch KPIs for every project in parallel
+  // Same checks as the dashboard, so both screens show the same count
   const summaries = await Promise.all(projects.map(async (proj) => {
     try {
-      const [kpis, trades] = await Promise.all([
-        getDashboardKPIs(proj.id),
-        getTradeSummaries(proj.id),
-      ])
-      const issues = runHealthChecks(kpis, trades, proj.id, {
-        gifa:           Number(proj.gifa) || 0,
-        lockedPeriods:  lockedMap[proj.id] || 0,
-        variationCount: varsMap[proj.id]   || 0,
-      })
+      const { kpis, healthIssues: issues } = await getProjectHealth(String(proj.id))
       return {
         id:            proj.id as string,
         name:          String(proj.name || ''),

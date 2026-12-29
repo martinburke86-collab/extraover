@@ -9,7 +9,8 @@ import { requireProjectApi } from '@/lib/apiAuth'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET(_: Request, { params }: { params: { id: string } }) {
+export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) {
+  const params = await ctx.params
   const guard = await requireProjectApi(params.id, 'viewer')
   if (!guard.ok) return guard.res
   await initDB()

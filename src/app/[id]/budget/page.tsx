@@ -4,7 +4,8 @@ import { requireProjectRole } from '@/lib/pageAuth'
 import BudgetClient from './BudgetClient'
 export const dynamic = 'force-dynamic'
 
-export default async function BudgetPage({ params }: { params: { id: string } }) {
+export default async function BudgetPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const role = await requireProjectRole(params.id, 'editor')
   await initDB()
 

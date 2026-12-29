@@ -7,11 +7,12 @@ import LayoutClient from './LayoutClient'
 
 export default async function AppLayout({
   children,
-  params,
+  params: paramsPromise,
 }: {
   children: React.ReactNode
-  params: { id: string }
+  params: Promise<{ id: string }>
 }) {
+  const params = await paramsPromise
   const session = await getSession()
   if (!session) redirect('/login')
 

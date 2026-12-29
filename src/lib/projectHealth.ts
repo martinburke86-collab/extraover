@@ -3,6 +3,7 @@
 import { db } from './db'
 import { getDashboardKPIs, getTradeSummaries, getVariationCodedSummaries, getPrelimsReconciliation } from './calculations'
 import { runHealthChecks } from './healthCheck'
+import { codesOffElement } from './elements'
 
 export async function getProjectHealth(projectId: string) {
   const count = async (sql: string, args: string[]) => {
@@ -20,7 +21,7 @@ export async function getProjectHealth(projectId: string) {
     getTradeSummaries(projectId),
   ])
 
-  const [projR, lockedPeriods, variationCount, variationsCoded, prelims, subsR, ctd, committed, forecast] = await Promise.all([
+  const [projR, lockedPeriods, variationCount, variationsCoded, prelims, subsR, ctd, committed, forecast, adrift] = await Promise.all([
     db.execute({ sql: 'SELECT gifa FROM projects WHERE id=?', args: [projectId] }),
     count('SELECT COUNT(*) as n FROM report_periods WHERE project_id=? AND locked_at IS NOT NULL', [projectId]),
     count('SELECT COUNT(*) as n FROM variations WHERE project_id=?', [projectId]),
@@ -37,6 +38,7 @@ export async function getProjectHealth(projectId: string) {
       args: [projectId],
     }),
     orphans('cost_lines'), orphans('committed_lines'), orphans('forecast_lines'),
+    codesOffElement(projectId),
   ])
 
   const today = new Date().toISOString().slice(0, 10)
@@ -54,6 +56,7 @@ export async function getProjectHealth(projectId: string) {
     gifa: Number((projR.rows[0] as any)?.gifa) || 0,
     lockedPeriods, variationCount, variationsCoded, prelims, subs,
     orphanLines: { ctd, committed, forecast },
+    codesOffElement: adrift,
   })
 
   return { kpis, trades, healthIssues }

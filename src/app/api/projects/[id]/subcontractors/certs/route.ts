@@ -24,7 +24,8 @@ async function complianceCheck(subId: string, projectId: string) {
 }
 
 // POST — create a cert
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -66,7 +67,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 }
 
 // PATCH — update a cert (mark paid runs the gate again) or delete
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

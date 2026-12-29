@@ -263,7 +263,8 @@ const TEMPLATE: Array<{
   { code:'PR935', stage:'PR900 – Fees, Insurance, Bonds and Statutory Charges', section:'Head Office Overheads',            description:'Department Overheads',                                       unit:'item',  rate:0,    qty:1    },
 ]
 
-export async function POST(_: Request, { params }: { params: { id: string } }) {
+export async function POST(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

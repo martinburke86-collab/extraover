@@ -5,25 +5,36 @@ deployed at extraover.vercel.app. Real QS teams use it to report monthly cost
 and value, so treat every change as a production change.
 
 ## Stack and deployment
-
-- Next.js 14 (App Router), TypeScript, Tailwind, raw `@libsql/client` SQL.
-  Prisma is installed but bypassed, do not introduce it.
-- Local dev uses `cvr.db` (SQLite file). Production uses Turso when
-  `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set (see `src/lib/db.ts`).
+- Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind, raw
+  `@libsql/client` SQL. Prisma is installed but bypassed, do not introduce it.
+- `xlsx` is SheetJS 0.20.3 from the npm repackage `@e965/xlsx`. `npm audit`
+  does not match `xlsx` advisories to it, so check SheetJS releases by hand.
+- Local dev is `npm run dev` on `cvr.db` (SQLite file). Production uses Turso
+  when `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set (see `src/lib/db.ts`).
 - Vercel deploys automatically on every push to `main`. A push to main is a
   release, so it must build cleanly.
-- Commands: `npm run dev`, `npm run build`, `npx tsc --noEmit`. There is no
-  test suite or lint script, so typecheck and build before every push.
+- Before every push run `npm run build`, `npx tsc --noEmit`, `npm test`, in
+  that order: the tests run the built app and the build writes route types.
+  GitHub runs the same three on every pull request and on main
+  (`.github/workflows/test.yml`).
+- `npm test` smoke tests every page and API route on a throwaway database
+  (`tests/`). New pages and routes are picked up on their own. Vercel previews
+  use the live database, so test locally, never on a preview.
 
 ## Layout
-
 - `src/app/[id]/<page>/page.tsx` server page + `<Page>Client.tsx` client grid
 - `src/app/api/projects/[id]/<resource>/route.ts` REST routes, each calls `initDB()`
 - `src/lib/db.ts` schema (`initDB`, `initPrelimsTable`) and `runMigrations()`
 - `src/lib/calculations.ts` trade summaries and dashboard KPI engine
-- `src/lib/healthCheck.ts` reconciliation checks (dashboard, pre-lock gate)
-- `src/lib/projectHealth.ts` `getProjectHealth()` gathers the facts and runs those
-  checks. The dashboard and the lock route both use it, never assemble them again
+- `src/lib/healthCheck.ts` reconciliation checks; `projectHealth.ts`
+  `getProjectHealth()` gathers the facts and runs them. The dashboard,
+  portfolio, Checks page and lock route all use it, never assemble them again
+- `src/lib/elements.ts` `removeElement()` is the only way to delete an element
+  (refused while its codes carry cost); `codesOffElement()` feeds the check.
+  A cost code may only sit on one of the project's elements
+- `src/lib/orphanLines.ts` lines whose cost code was deleted. Checks lists them
+  and `api/.../orphan-lines` moves them to a valid code
+- `CATEGORIES` / `matchCategory` in `src/lib/utils.ts` are the only category list
 - `src/lib/audit.ts` `writeAudit` / `auditChanges` / `auditMoney`
 - `src/lib/projects.ts` `createProject()` used by the wizard and the demo;
   `demoProject.ts` builds the worked demo (button and `npx tsx src/lib/seed.ts`).
@@ -36,7 +47,6 @@ and value, so treat every change as a production change.
 - `src/app/[id]/LayoutClient.tsx` sidebar, including the version label
 
 ## Non-negotiable rules
-
 ### 1. Committed means REMAINING commitment
 Committed is the value of orders still to be invoiced, reduced by the QS as
 costs land on Cost to Date. The formula is fixed:
@@ -60,7 +70,7 @@ cost code (v51). Never write `prelim_items.ctd` / `committed` from input.
   `variation_id` was added. Applies to routes, importer and seeds alike.
 - Schema changes go in `runMigrations()` in `src/lib/db.ts` as
   `ALTER TABLE ... ADD COLUMN` (or `CREATE TABLE IF NOT EXISTS`) appended to
-  the list. They run on every cold start and must be idempotent. New columns
+  the list. They run once per cold start (`initDB` is memoised) and must be idempotent. New columns
   must be nullable or have a DEFAULT.
 - Never require a Turso reseed, drop tables, or rewrite existing rows to
   ship a release. Production data must survive every deploy.
@@ -89,7 +99,7 @@ for them, and add a health check when two sources can drift.
 ### 5. Release discipline
 Every release that goes to main:
 - Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v55`) to the next number.
+  `ExtraOver v56`) to the next number.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 
@@ -112,9 +122,16 @@ Every release that goes to main:
   placeholder 6. No "please", "simply" or exclamation marks.
 
 ## Other conventions
-
 - Audit every money or settings change with `writeAudit` / `auditChanges`.
-- Middleware skips `/api/*`, so every API handler must open with a guard:
+- `params` is a Promise: open every page and route handler with
+  `const params = await props.params`.
+- The session cookie holds only the user id. `getSession()` reads name and role
+  from the users table on every request. Never trust a role from the cookie.
+- Before it reads data, every `[id]` page must call
+  `await requireProjectRole(params.id, role)` and every `/admin` page
+  `await requireGlobalOwner()`. The layout check does not stop the page itself
+  rendering. `/admin/setup` is the exception, it only runs with no users.
+- `src/proxy.ts` skips `/api/*`, so every API handler must open with a guard:
   `const guard = await requireProjectApi(params.id, 'viewer' | 'editor' |
   'owner'); if (!guard.ok) return guard.res`. GET is viewer, writes are
   editor, settings and project delete are owner. Scope every row lookup by
@@ -134,7 +151,6 @@ Every release that goes to main:
   ORM refactors unprompted.
 
 ## Release notes format
-
     # ExtraOver vXX - Short theme
 
     ## Section per feature or fix

@@ -4,7 +4,8 @@ import VariationsClient from './VariationsClient'
 import { requireProjectRole } from '@/lib/pageAuth'
 export const dynamic = 'force-dynamic'
 
-export default async function VariationsPage({ params }: { params: { id: string } }) {
+export default async function VariationsPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const role = await requireProjectRole(params.id, 'viewer')
   await initDB()
   const r = await db.execute({

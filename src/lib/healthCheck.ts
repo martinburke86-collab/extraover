@@ -19,6 +19,7 @@ export function runHealthChecks(
     variationsCoded?: VariationCodedSummary[]
     prelims?: PrelimsReconciliation
     orphanLines?: { ctd: number; committed: number; forecast: number }
+    codesOffElement?: { code: string; trade: string }[]
     subs?: { name: string; overCertified: boolean; taxExpired: boolean; certified: number; orderValue: number }[]
   }
 ): HealthIssue[] {
@@ -48,6 +49,17 @@ export function runHealthChecks(
       title: 'Lines with no valid cost code',
       detail: `${sheets.map(x => `${x.name}: ${x.n}`).join(', ')}. The cost code was deleted, so their cost is in no total.`,
       href: 'checks',
+    })
+  }
+
+  const adrift = extras?.codesOffElement ?? []
+  if (adrift.length > 0) {
+    const shown = adrift.slice(0, 5).map(c => c.code).join(', ')
+    issues.push({
+      id: 'codes-without-element', severity: 'error',
+      title: `${adrift.length} cost code${adrift.length > 1 ? 's' : ''} with cost on no element`,
+      detail: `${shown}${adrift.length > 5 ? ' and more' : ''}. The element was removed or never set, so their cost is in no total.`,
+      href: 'cost-codes',
     })
   }
 

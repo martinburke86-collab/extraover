@@ -95,6 +95,18 @@ export const STATUS_COLOURS: Record<string, string> = {
   Cancelled:                   'bg-[#fbeae6] text-[#7A0000]',
 }
 
+// Cost code categories. '' means not set
+export const CATEGORIES = ['Labour', 'Plant', 'Materials', 'Subcontractor', 'Indirect'] as const
+
+// Match typed or imported text to a category, ignoring case and plurals.
+// Returns null when it matches none
+export function matchCategory(text: unknown): string | null {
+  const key = (s: string) => s.trim().toLowerCase().replace(/s$/, '')
+  const t = key(String(text ?? ''))
+  if (!t) return ''
+  return CATEGORIES.find(c => key(c) === t) ?? null
+}
+
 export const CATEGORY_COLOURS: Record<string, string> = {
   Labour:        'bg-[#E8EDF7] text-[#5b626e]',
   Plant:         'bg-[#f3faf6] text-[#0a8a54]',

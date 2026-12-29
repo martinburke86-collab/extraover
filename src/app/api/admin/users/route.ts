@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getSession } from '@/lib/getSession'
 import { db, initDB, cuid } from '@/lib/db'
 import bcrypt from 'bcryptjs'
+import { encodeSession, COOKIE_NAME, COOKIE_OPTS } from '@/lib/session'
 
 async function requireOwner() {
   const session = await getSession()
@@ -95,12 +96,16 @@ export async function PATCH(req: Request) {
 
     const body = await req.json()
     const { id, name, email, password, globalRole } = body
+    let ownHash: string | null = null
 
     if (password) {
       if (String(password).length < 8)
         return NextResponse.json({ error: 'Password must be at least 8 characters' }, { status: 400 })
       const hashed = await bcrypt.hash(String(password), 10)
       await db.execute({ sql: 'UPDATE users SET hashed_password=? WHERE id=?', args: [hashed, id] })
+      // A new password ends every session of that user. Keep this one going
+      // when administrators change their own
+      if (id === session.userId) ownHash = hashed
     }
 
     if (name || email || globalRole) {
@@ -112,7 +117,9 @@ export async function PATCH(req: Request) {
       await db.execute({ sql: `UPDATE users SET ${parts.join(',')} WHERE id=?`, args })
     }
 
-    return NextResponse.json({ ok: true })
+    const res = NextResponse.json({ ok: true })
+    if (ownHash) res.cookies.set(COOKIE_NAME, encodeSession(session.userId, ownHash), COOKIE_OPTS)
+    return res
   } catch (err: any) {
     console.error('[users PATCH]', err)
     return NextResponse.json({ error: String(err?.message ?? err) }, { status: 500 })

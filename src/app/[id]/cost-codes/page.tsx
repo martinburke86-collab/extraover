@@ -3,7 +3,8 @@ import { initDB, db } from '@/lib/db'
 import CostCodesClient from './CostCodesClient'
 export const dynamic = 'force-dynamic'
 
-export default async function CostCodesPage({ params }: { params: { id: string } }) {
+export default async function CostCodesPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const [codesResult, tradesResult] = await Promise.all([
