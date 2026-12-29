@@ -1,6 +1,5 @@
-import { getDashboardKPIs, getTradeSummaries, getVariationCodedSummaries, getPrelimsReconciliation } from '@/lib/calculations'
 import { initDB, db } from '@/lib/db'
-import { runHealthChecks } from '@/lib/healthCheck'
+import { getProjectHealth } from '@/lib/projectHealth'
 import DashboardClient from './DashboardClient'
 
 export const dynamic = 'force-dynamic'
@@ -8,52 +7,7 @@ export const dynamic = 'force-dynamic'
 export default async function DashboardPage({ params }: { params: { id: string } }) {
   await initDB()
 
-  const [kpis, trades] = await Promise.all([
-    getDashboardKPIs(params.id),
-    getTradeSummaries(params.id),
-  ])
-
-  // Extras for health check
-  const projR = await db.execute({ sql: 'SELECT gifa FROM projects WHERE id=?', args: [params.id] })
-  const gifa = Number((projR.rows[0] as any)?.gifa) || 0
-
-  const lockedR = await db.execute({
-    sql: 'SELECT COUNT(*) as n FROM report_periods WHERE project_id=? AND locked_at IS NOT NULL',
-    args: [params.id],
-  })
-  const lockedPeriods = Number((lockedR.rows[0] as any)?.n) || 0
-
-  const varsR = await db.execute({
-    sql: 'SELECT COUNT(*) as n FROM variations WHERE project_id=?',
-    args: [params.id],
-  })
-  const variationCount = Number((varsR.rows[0] as any)?.n) || 0
-
-  // Reconciliation extras: coded variation costs and prelims linkage
-  const variationsCoded = await getVariationCodedSummaries(params.id)
-  const prelims = await getPrelimsReconciliation(params.id, trades)
-
-  const subsCheckR = await db.execute({
-    sql: `SELECT s.name, s.tax_clearance_expiry,
-                 COALESCE(MAX(c.gross_cumulative), 0) as certified,
-                 COALESCE(s.order_value,
-                   (SELECT SUM(total) FROM committed_lines cl WHERE cl.project_id = s.project_id AND cl.supplier = s.name), 0) as order_value
-          FROM subcontractors s
-          LEFT JOIN sub_certs c ON c.subcontractor_id = s.id
-          WHERE s.project_id=? GROUP BY s.id`,
-    args: [params.id],
-  })
-  const today = new Date().toISOString().slice(0, 10)
-  const subs = (subsCheckR.rows as any[]).map(r => ({
-    name: String(r.name),
-    certified: Number(r.certified) || 0,
-    orderValue: Number(r.order_value) || 0,
-    overCertified: (Number(r.order_value) || 0) > 0 && (Number(r.certified) || 0) > (Number(r.order_value) || 0) + 1,
-    taxExpired: !!r.tax_clearance_expiry && String(r.tax_clearance_expiry) < today,
-  }))
-
-  const healthIssues = runHealthChecks(kpis, trades, params.id,
-    { gifa, lockedPeriods, variationCount, variationsCoded, prelims, subs })
+  const { kpis, trades, healthIssues } = await getProjectHealth(params.id)
 
   // All locked period snapshots for trend chart — ordered oldest first
   const trendR = await db.execute({

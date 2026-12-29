@@ -22,7 +22,7 @@ interface Props {
   parentId:    string
   parentType:  'forecast' | 'committed' | 'prelim' | 'ctd'
   parentField: 'qty' | 'rate' | 'total'
-  parentLabel: string           // e.g. "HV Cable Supply & Install — Total"
+  parentLabel: string           // e.g. "HV Cable Supply & Install - Total"
   currentValue: number
   onClose: () => void
   onApply: (total: number) => void

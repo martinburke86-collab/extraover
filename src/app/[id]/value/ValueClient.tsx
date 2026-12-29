@@ -163,10 +163,10 @@ export default function ValueClient({ vp, proj, projectId }: Props) {
           </Section>
 
           <Section title="Certificate / Invoiced" bg="#253f6a">
-            <Inp field="cumul_certified" label="Measurement BOQ – Own Work" />
+            <Inp field="cumul_certified" label="Measurement BOQ - Own Work" />
             <Total label="Total Certified" value={v.cumul_certified} />
             <tr style={{ background: '#fafbfc', borderTop: '0.5px solid #e7e9ee' }}>
-              <td className="px-4 py-2 text-xs text-gray-500 italic" colSpan={2}>Variance (App – Cert)</td>
+              <td className="px-4 py-2 text-xs text-gray-500 italic" colSpan={2}>Variance (App - Cert)</td>
               <td className="px-4 py-2 text-xs text-right tabular-nums font-semibold"
                 style={{ color: overUnder >= 0 ? '#0a6e44' : '#a23015' }}>{fmt(overUnder)}</td>
             </tr>
@@ -186,8 +186,8 @@ export default function ValueClient({ vp, proj, projectId }: Props) {
           </Section>
 
           <Section title="Risk & Opportunity" bg="#253f6a">
-            <Inp field="risk_value"        label="Risk – Most Likely Value" />
-            <Inp field="opportunity_value" label="Opportunity – Most Likely" />
+            <Inp field="risk_value"        label="Risk - Most Likely Value" />
+            <Inp field="opportunity_value" label="Opportunity - Most Likely" />
             <Total label="Nett R&O Effect" value={v.risk_value + v.opportunity_value} />
           </Section>
 

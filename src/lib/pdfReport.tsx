@@ -341,7 +341,7 @@ function TradePage({ project, trades, period, generated }: any) {
     <Page size="A4" orientation="landscape" style={s.page}>
       <PageHdr project={project} period={period} />
       <View style={s.body}>
-        <SectionTitle>CVR TRADE SUMMARY</SectionTitle>
+        <SectionTitle>CVR TABLE</SectionTitle>
         <View style={s.tbl}>
           <View style={s.thead}>
             <Text style={[s.th, { flex: 2.5 }]}>Element</Text>

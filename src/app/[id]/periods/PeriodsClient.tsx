@@ -98,18 +98,20 @@ export default function PeriodsClient({
 
   type GateIssue = { id: string; severity: 'error' | 'warning' | 'info'; title: string; detail?: string; href?: string }
   const [gateIssues, setGateIssues] = useState<GateIssue[] | null>(null)
+  const [gateFailed, setGateFailed] = useState(false)
   const [gateOverride, setGateOverride] = useState(false)
 
   useEffect(() => {
-    if (!showRollForm) { setGateIssues(null); setGateOverride(false); return }
+    if (!showRollForm) { setGateIssues(null); setGateFailed(false); setGateOverride(false); return }
     fetch(`/api/projects/${projectId}/dashboard`)
-      .then(r => r.json())
-      .then(d => setGateIssues((d.healthIssues || []).filter((i: GateIssue) => i.severity !== 'info')))
-      .catch(() => setGateIssues([]))
+      .then(r => { if (!r.ok) throw new Error(); return r.json() })
+      .then(d => setGateIssues(d.healthIssues.filter((i: GateIssue) => i.severity !== 'info')))
+      .catch(() => setGateFailed(true))
   }, [showRollForm])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const gateErrors = (gateIssues ?? []).filter(i => i.severity === 'error')
-  const gateBlocked = gateErrors.length > 0 && !gateOverride
+  // Locked out until the checks have run; the server applies the same gate
+  const gateBlocked = gateIssues === null || (gateErrors.length > 0 && !gateOverride)
 
   async function lockAndRoll() {
     setRolling(true)
@@ -117,8 +119,15 @@ export default function PeriodsClient({
       const res = await fetch(`/api/projects/${projectId}/periods`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newLabel, newDate }),
+        body: JSON.stringify({ newLabel, newDate, override: gateOverride }),
       })
+      if (res.status === 409) {
+        // Errors appeared since the checklist loaded
+        const d = await res.json()
+        setGateIssues(d.issues); setGateOverride(false); setRolling(false)
+        toast(d.error, 'error')
+        return
+      }
       if (!res.ok) throw new Error()
       toast(`Period locked · ${newLabel} is now current`, 'success')
       setShowRollForm(false)
@@ -193,14 +202,16 @@ export default function PeriodsClient({
         </div>
       )}
 
-      {/* Pre-lock checklist — locking is the audit spine, so gate it */}
+      {/* Pre-lock checklist: locking is the audit spine, so gate it */}
       {showRollForm && (
         <div className="border-b border-[#e7e9ee] bg-white px-6 py-3 flex-shrink-0">
           <div className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[#8b93a1] mb-2"
             style={{ fontFamily: "'IBM Plex Mono', monospace" }}>
             Ready to lock?
           </div>
-          {gateIssues === null ? (
+          {gateFailed ? (
+            <div className="text-xs font-semibold" style={{ color: '#a23015' }}>Checks failed to load. Cancel and try again.</div>
+          ) : gateIssues === null ? (
             <div className="text-xs text-[#8b93a1]">Running checks…</div>
           ) : gateIssues.length === 0 ? (
             <div className="text-xs font-semibold" style={{ color: '#0a6e44' }}>
@@ -224,7 +235,7 @@ export default function PeriodsClient({
               {gateErrors.length > 0 && (
                 <label className="flex items-center gap-2 text-xs text-[#5b626e] pt-1.5 cursor-pointer select-none">
                   <input type="checkbox" checked={gateOverride} onChange={e => setGateOverride(e.target.checked)} />
-                  Lock anyway, keeping these issues in the snapshot
+                  Lock anyway. The errors are recorded in the Audit Log.
                 </label>
               )}
             </div>

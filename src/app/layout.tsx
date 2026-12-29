@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'ExtraOver — Cost Reporting',
+  title: 'ExtraOver - Cost Reporting',
   description: 'Construction Cost & Value Report System',
 }
 

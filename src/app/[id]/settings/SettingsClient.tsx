@@ -213,7 +213,7 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
 
   async function deleteProject() {
     const projectName = p?.name || 'this project'
-    const answer = prompt(`This will permanently delete "${projectName}" and ALL its data — CVR, costs, variations, cashflow, audit log, everything. This cannot be undone.\n\nType the project name to confirm:`)
+    const answer = prompt(`Delete "${projectName}" and all its data? This can't be undone.\n\nType the project name to confirm:`)
     if (answer !== projectName) {
       if (answer !== null) alert('Project name did not match. Delete cancelled.')
       return

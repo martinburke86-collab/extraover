@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
-import { getDashboardKPIs, getTradeSummaries } from '@/lib/calculations'
+import { getDashboardKPIs } from '@/lib/calculations'
+import { getProjectHealth } from '@/lib/projectHealth'
+import { writeAudit } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
 
 export const dynamic = 'force-dynamic'
@@ -63,21 +65,27 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!guard.ok) return guard.res
   await initDB()
   const body = await req.json()
-  const { newLabel, newDate } = body
+  const { newLabel, newDate, override } = body
 
   // 1. Get current period
   const curR = await db.execute({
-    sql: `SELECT id FROM report_periods WHERE project_id=? AND is_current=1 LIMIT 1`,
+    sql: `SELECT id, label FROM report_periods WHERE project_id=? AND is_current=1 LIMIT 1`,
     args: [params.id],
   })
   const currentPeriodId = curR.rows[0]?.id as string | undefined
 
   if (currentPeriodId) {
-    // 2. Snapshot current KPIs
-    const [kpis, trades] = await Promise.all([
-      getDashboardKPIs(params.id),
-      getTradeSummaries(params.id),
-    ])
+    // 2. Pre-lock gate: errors block the lock unless explicitly overridden
+    const { kpis, trades, healthIssues } = await getProjectHealth(params.id)
+    const errors = healthIssues.filter(i => i.severity === 'error')
+    if (errors.length > 0 && override !== true) {
+      return NextResponse.json({
+        error: 'Fix the errors or tick Lock anyway.',
+        issues: healthIssues.filter(i => i.severity !== 'info'),
+      }, { status: 409 })
+    }
+
+    // 3. Snapshot current KPIs
     const tradePL: Record<string, { projPL: number; efc: number }> = {}
     for (const t of trades) tradePL[t.trade] = { projPL: t.projectedPL, efc: t.efc }
 
@@ -88,14 +96,20 @@ export async function POST(req: Request, { params }: { params: { id: string } })
              kpis.totalClaimed, kpis.cashPosition, kpis.overUnderClaim, JSON.stringify(tradePL)],
     })
 
-    // 3. Lock current period
+    // 4. Lock current period, and record who locked it and over what
     await db.execute({
       sql: `UPDATE report_periods SET locked_at=datetime('now'), is_current=0 WHERE id=?`,
       args: [currentPeriodId],
     })
+    const label = String((curR.rows[0] as any).label)
+    await writeAudit(params.id, 'Period', 'Updated', label, 'Status', 'Open', 'Locked', guard.session.name)
+    if (errors.length > 0) {
+      await writeAudit(params.id, 'Period', 'Updated', label, 'Locked with errors', null,
+        errors.map(i => i.title).join('; '), guard.session.name)
+    }
   }
 
-  // 4. Create new current period
+  // 5. Create new current period
   const newId = cuid()
   const dateStr = newDate || new Date().toISOString().slice(0, 10)
   await db.execute({

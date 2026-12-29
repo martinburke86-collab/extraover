@@ -49,20 +49,20 @@ export default async function ChecksPage({ params }: { params: { id: string } })
   interface Check { label: string; count: number; severity: Sev; desc: string; action: string; link?: string }
 
   const checks: Check[] = [
-    { label: 'Unrecognised codes in Cost to Date', count: ctdMissing,        severity: sev(ctdMissing),        desc: 'CTD lines whose cost code has no matching record in Cost Codes master.', action: 'Add the missing codes to Cost Codes, then re-link.', link: 'cost-to-date' },
-    { label: 'Unrecognised codes in Committed',    count: commMissing,       severity: sev(commMissing),       desc: 'Committed lines with a cost code not found in the master register.',  action: 'Add the missing codes to Cost Codes.', link: 'committed' },
-    { label: 'Unrecognised codes in Forecast',     count: fcstMissing,       severity: sev(fcstMissing),       desc: 'Forecast lines with a cost code not found in the master register.',    action: 'Add the missing codes to Cost Codes.', link: 'forecast' },
-    { label: 'Costs in CTD with no code',          count: ctdNoCode,         severity: sev(ctdNoCode),         desc: 'CTD lines with cost but no valid code. They roll up to no element.', action: 'Assign a Cost Code to all non-zero CTD lines.', link: 'cost-to-date' },
-    { label: 'Committed values with no code',      count: commNoCode,        severity: sev(commNoCode),        desc: 'Committed lines with a value but no valid code.',                      action: 'Assign a Cost Code to all non-zero committed lines.', link: 'committed' },
+    { label: 'Unrecognised codes in Cost to Date', count: ctdMissing,        severity: sev(ctdMissing),        desc: 'Lines whose cost code was deleted. Their cost is in no total.', action: 'Re-enter these lines on a valid code.', link: 'cost-to-date' },
+    { label: 'Unrecognised codes in Committed',    count: commMissing,       severity: sev(commMissing),       desc: 'Lines whose cost code was deleted. Their value is in no total.',  action: 'Re-enter these lines on a valid code.', link: 'committed' },
+    { label: 'Unrecognised codes in Forecast',     count: fcstMissing,       severity: sev(fcstMissing),       desc: 'Lines whose cost code was deleted. Their value is in no total.',    action: 'Re-enter these lines on a valid code.', link: 'forecast' },
+    { label: 'Costs in CTD with no code',          count: ctdNoCode,         severity: sev(ctdNoCode),         desc: 'CTD lines with cost but no valid code. They roll up to no element.', action: 'Re-enter these lines on a valid code.', link: 'cost-to-date' },
+    { label: 'Committed values with no code',      count: commNoCode,        severity: sev(commNoCode),        desc: 'Committed lines with a value but no valid code.',                      action: 'Re-enter these lines on a valid code.', link: 'committed' },
     { label: 'Cost codes missing an element',     count: codesMissingTrade, severity: sev(codesMissingTrade, false), desc: 'Codes with no element are left out of every element total.', action: 'On Cost Codes, give every code an element.', link: 'cost-codes' },
-    { label: 'Cost codes missing Category',        count: codesMissingCat,   severity: sev(codesMissingCat, false),  desc: 'Codes with no Category (Labour/Plant/Materials/Subcontractor/Indirect).', action: 'Go to Cost Codes → assign a Category to every code.', link: 'cost-codes' },
+    { label: 'Cost codes missing Category',        count: codesMissingCat,   severity: sev(codesMissingCat, false),  desc: 'Codes with no Category (Labour/Plant/Materials/Subcontractor/Indirect).', action: 'On Cost Codes, give every code a category.', link: 'cost-codes' },
     { label: 'Active elements without value certified', count: tradesNoCert,   severity: sev(tradesNoCert, false),  desc: 'Elements with posted cost but no value certified. Likely underclaiming.', action: 'On the CVR Table, enter value certified for each active element.', link: 'trade' },
-    { label: 'Contract sum entered',               count: contractMissing,   severity: sev(contractMissing),   desc: 'Contract Sum must be set for all financial KPIs to calculate correctly.', action: 'Go to Settings → enter the Original Contract Sum.', link: 'settings' },
-    { label: 'Programme dates entered',            count: datesMissing,      severity: sev(datesMissing, false), desc: 'Revised Start and Finish dates needed for weeks elapsed/remaining.', action: 'Go to Settings → enter the programme dates.', link: 'settings' },
-    { label: 'Cost codes in register',             count: totalCodes,        severity: totalCodes > 0 ? 'ok' : 'warn',  desc: 'Total cost codes defined in master.', action: 'Add cost codes to the Cost Code register.', link: 'cost-codes' },
-    { label: 'Cost to Date lines',                 count: totalCTD,          severity: totalCTD > 0 ? 'ok' : 'info',   desc: 'Total posted cost lines entered.', action: 'Add posted costs to Cost to Date.', link: 'cost-to-date' },
-    { label: 'Forecast lines',                     count: totalFcst,         severity: totalFcst > 0 ? 'ok' : 'warn',  desc: 'Forecast lines driving EFC on Dashboard.', action: 'Add forecast lines to generate an EFC.', link: 'forecast' },
-    { label: 'Committed lines',                    count: totalComm,         severity: totalComm > 0 ? 'ok' : 'info',  desc: 'Total committed orders/subcontracts logged.', action: 'Add committed lines for all placed orders.', link: 'committed' },
+    { label: 'Contract sum entered',               count: contractMissing,   severity: sev(contractMissing),   desc: 'The dashboard KPIs need a contract sum.', action: 'Enter it in Settings.', link: 'settings' },
+    { label: 'Programme dates entered',            count: datesMissing,      severity: sev(datesMissing, false), desc: 'Weeks elapsed and remaining need the revised dates.', action: 'Enter them in Settings.', link: 'settings' },
+    { label: 'Cost codes in register',             count: totalCodes,        severity: totalCodes > 0 ? 'ok' : 'warn',  desc: 'Cost codes on this project.', action: 'Add codes on Cost Codes.', link: 'cost-codes' },
+    { label: 'Cost to Date lines',                 count: totalCTD,          severity: totalCTD > 0 ? 'ok' : 'info',   desc: 'Cost lines entered.', action: 'Add posted costs to Cost to Date.', link: 'cost-to-date' },
+    { label: 'Forecast lines',                     count: totalFcst,         severity: totalFcst > 0 ? 'ok' : 'warn',  desc: 'Forecast lines entered.', action: 'Add forecast lines to generate an EFC.', link: 'forecast' },
+    { label: 'Committed lines',                    count: totalComm,         severity: totalComm > 0 ? 'ok' : 'info',  desc: 'Orders and subcontracts entered.', action: 'Add committed lines for all placed orders.', link: 'committed' },
   ]
 
   const errors   = checks.filter(c => c.severity === 'error').length
@@ -71,8 +71,8 @@ export default async function ChecksPage({ params }: { params: { id: string } })
   const overall  = errors > 0 ? 'error' : warnings > 0 ? 'warn' : 'ok'
 
   const sevCfg: Record<Sev, { icon: JSX.Element; rowCls: string; badgeCls: string; label: string }> = {
-    error: { icon: <XCircle size={17} className="text-red-500 flex-shrink-0 mt-0.5" />, rowCls: 'border-red-200',   badgeCls: 'bg-red-100 text-red-700',     label: 'ERRORS — must fix before locking period' },
-    warn:  { icon: <AlertCircle size={17} className="text-amber-500 flex-shrink-0 mt-0.5" />, rowCls: 'border-amber-200', badgeCls: 'bg-amber-100 text-amber-700', label: 'WARNINGS — should fix' },
+    error: { icon: <XCircle size={17} className="text-red-500 flex-shrink-0 mt-0.5" />, rowCls: 'border-red-200',   badgeCls: 'bg-red-100 text-red-700',     label: 'ERRORS: fix before locking the period' },
+    warn:  { icon: <AlertCircle size={17} className="text-amber-500 flex-shrink-0 mt-0.5" />, rowCls: 'border-amber-200', badgeCls: 'bg-amber-100 text-amber-700', label: 'WARNINGS: should fix' },
     ok:    { icon: <CheckCircle size={17} className="text-green-500 flex-shrink-0 mt-0.5" />, rowCls: 'border-green-100', badgeCls: 'bg-green-100 text-green-700', label: 'PASSING' },
     info:  { icon: <AlertCircle size={17} className="text-blue-400 flex-shrink-0 mt-0.5" />,  rowCls: 'border-blue-100',  badgeCls: 'bg-blue-100 text-blue-600',   label: 'INFORMATIONAL' },
   }
