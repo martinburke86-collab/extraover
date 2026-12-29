@@ -1,8 +1,11 @@
 import { initDB, db } from '@/lib/db'
+import { requireProjectRole } from '@/lib/pageAuth'
 import EFCBreakdownClient from './EFCBreakdownClient'
 export const dynamic = 'force-dynamic'
 
 export default async function EFCBreakdownPage({ params }: { params: { id: string } }) {
+  // The layout redirect does not stop this page rendering, so it checks access itself
+  await requireProjectRole(params.id, 'viewer')
   await initDB()
 
   const rows = await db.execute({
