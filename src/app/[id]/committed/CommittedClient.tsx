@@ -1,4 +1,6 @@
 'use client'
+import { Figure, sumOf } from '@/components/Figure'
+import type { Buildup } from '@/lib/buildup'
 import { useRef, useState, useTransition, useMemo } from 'react'
 import { fmt, clx } from '@/lib/utils'
 import { PageHeader } from '@/components/ui'
@@ -97,6 +99,20 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
     placedTotal: lines.filter(l => (getVal(l.id, 'status') ?? l.status) === 'Placed').reduce((s, l) => s + (getVal(l.id, 'total') ?? l.total), 0),
   }), [tick, lines]) // eslint-disable-line
 
+  // Build-up of a status total: the orders on this sheet in that status
+  const statusOf = (status: string): Buildup => {
+    const hit = lines.filter(l => (getVal(l.id, 'status') ?? l.status) === status)
+    const total = hit.reduce((s, l) => s + (getVal(l.id, 'total') ?? l.total), 0)
+    return {
+      title: status, scope: 'Whole project', value: total, rule: `Sum of the ${status} orders`,
+      table: {
+        columns: [{ label: 'Code', mono: true }, { label: 'Supplier' }, { label: 'Description' }, { label: 'Total', right: true }],
+        rows: hit.map(l => ({ cells: [l.code, l.supplier ?? '', l.description ?? '', getVal(l.id, 'total') ?? l.total] })),
+        total: ['Total', null, null, total],
+      },
+    }
+  }
+
   async function addLine() {
     if (!newLine.code) { toast('Select a cost code first', 'error'); return }
     const qty   = newLine.quantity ? Number(newLine.quantity) : null
@@ -139,17 +155,17 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
       {/* Summary strip */}
       <div className="bg-[#1a1d23] px-6 py-2.5 flex items-center gap-8 flex-shrink-0">
         {[
-          { label: 'Total committed', val: fmt(grandTotal), col: '#9aa3b2' },
-          { label: 'Placed orders',   val: fmt(placedTotal), col: '#DEE5B5' },
+          { label: 'Total committed', val: fmt(grandTotal), col: '#9aa3b2', figure: 'committed' as const },
+          { label: 'Placed orders',   val: fmt(placedTotal), col: '#DEE5B5', status: 'Placed' },
           ...(['Pending','Provisional'] as string[]).map(s => ({
             label: s,
             val: fmt(lines.filter(l => l.status === s).reduce((sum, l) => sum + l.total, 0)),
-            col: '#FDE68A',
+            col: '#FDE68A', status: s,
           })).filter(k => lines.some(l => l.status === k.label)),
-        ].map(k => (
+        ].map((k: { label: string; val: string; col: string; figure?: 'committed'; status?: string }) => (
           <div key={k.label} className="flex-shrink-0">
             <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: '#6f7787' }}>{k.label}</div>
-            <div className="text-sm font-bold tabular-nums" style={{ color: k.col }}>{k.val}</div>
+            <div className="text-sm font-bold tabular-nums" style={{ color: k.col }}><Figure figure={k.figure} local={k.status ? () => statusOf(k.status!) : undefined}>{k.val}</Figure></div>
           </div>
         ))}
       </div>

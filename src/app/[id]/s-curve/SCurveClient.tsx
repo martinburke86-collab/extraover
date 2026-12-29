@@ -1,6 +1,8 @@
 'use client'
 import { useRef, useState, useCallback, useMemo } from 'react'
 import { fmt, pct } from '@/lib/utils'
+import { Figure, sumOf } from '@/components/Figure'
+import type { Buildup } from '@/lib/buildup'
 import type { DashboardKPIs } from '@/lib/calculations'
 import type { Role } from '@/lib/roleUtils'
 import ViewerBanner from '@/components/ViewerBanner'
@@ -337,8 +339,48 @@ export default function SCurveClient({
   }
 
   // ─── Totals row ────────────────────────────────────────────────────────────
-  function TotalsRow({ label, getVal, bg = '#fbfbfc', bold = true }: {
+  // ── Build-ups for the pane, from the spread this page already shows ───────
+  const monthCostOf = (m: string): Buildup => {
+    const rows = tradeSummaries.map(t => ({ t, v: tradeMonths[t.name]?.[m]?.amount ?? 0 })).filter(x => x.v)
+    return {
+      title: 'Expenditure', scope: mkLabel(m), value: costTotals[m] ?? 0, rule: 'Sum of the elements this month',
+      note: 'Each element spreads its remaining spend over its dates, or takes the figure typed in the month.',
+      table: {
+        columns: [{ label: 'Element' }, { label: 'Basis' }, { label: 'This month', right: true }],
+        rows: rows.map(x => ({ cells: [x.t.name, tradeMonths[x.t.name]?.[m]?.isOverride ? 'Typed' : 'S-curve', x.v] })),
+        total: ['Total', null, costTotals[m] ?? 0],
+      },
+    }
+  }
+  const contractIncomeOf = (m: string): Buildup => {
+    const src = addMonths(m, -lagMonths)
+    return sumOf('Income - Contract', mkLabel(m), [
+      ['',  `Expenditure, ${mkLabel(src)}`, costTotals[src] ?? 0, { local: monthCostOf(src), note: `${lagMonths} month lag` }],
+      ['x', 'One plus margin', 1 + marginPct / 100, { text: `${(100 + Number(marginPct)).toFixed(1)}%` }],
+      ['=', 'Income - Contract', contractIncome[m] ?? 0],
+    ], { rule: 'Cost of the lagged month, plus margin' })
+  }
+  const monthIncomeOf = (m: string): Buildup => sumOf('Income', mkLabel(m), [
+    ['', 'Income - Contract', contractIncome[m] ?? 0, { local: contractIncomeOf(m) }],
+    ...Object.entries(income).filter(([, vals]) => vals[m]).map(([label, vals]) => ['+', label, vals[m] ?? 0, { note: 'Typed on this page' }] as any),
+    ['=', 'Total income', incomeTotals[m] ?? 0],
+  ])
+  const overMonths = (title: string, of: (m: string) => number, drill: (m: string) => Buildup): Buildup => {
+    const ms = months.filter(m => of(m))
+    const total = ms.reduce((t, m) => t + of(m), 0)
+    return {
+      title, scope: 'Whole project', value: total, rule: 'Sum of the months',
+      table: {
+        columns: [{ label: 'Month', mono: true }, { label: title, right: true }],
+        rows: ms.map(m => ({ cells: [mkLabel(m), of(m)], local: drill(m) })),
+        total: ['Total', total],
+      },
+    }
+  }
+
+  function TotalsRow({ label, getVal, bg = '#fbfbfc', bold = true, drill }: {
     label: string; getVal: (m: string) => number; bg?: string; bold?: boolean
+    drill?: (m: string) => Buildup
   }) {
     const runningTotal = { val: 0 }
     return (
@@ -349,7 +391,7 @@ export default function SCurveClient({
           const v = getVal(m)
           return (
             <td key={m} style={{ background: bg, borderRight: '0.5px solid #e7e9ee', borderBottom: '0.5px solid #e7e9ee', padding: '6px 8px', textAlign: 'right', fontSize: 11, fontWeight: bold ? 700 : 500, fontVariantNumeric: 'tabular-nums', color: v > 0 ? '#1a1d23' : '#aeb4bf' }}>
-              {v > 0 ? Math.round(v).toLocaleString('en-IE') : '—'}
+              {v > 0 ? <Figure local={drill ? () => drill(m) : undefined}>{Math.round(v).toLocaleString('en-IE')}</Figure> : '—'}
             </td>
           )
         })}
@@ -398,15 +440,15 @@ export default function SCurveClient({
       {/* Summary strip */}
       <div className="bg-[#1a1d23] px-6 py-2.5 flex items-center gap-6 flex-shrink-0 flex-wrap">
         {[
-          { label: 'Contract sum', val: fmt(adjustedSum),       col: '#9aa3b2' },
-          { label: 'Total EFC',    val: fmt(kpis.efc),          col: '#9aa3b2' },
-          { label: 'Cost to date', val: fmt(kpis.actualsTotal), col: '#9aa3b2' },
-          { label: 'To forecast',  val: fmt(totalForecastCost), col: '#FAEEDA' },
+          { label: 'Contract sum', val: fmt(adjustedSum),       col: '#9aa3b2', figure: 'adjustedSum' as const },
+          { label: 'Total EFC',    val: fmt(kpis.efc),          col: '#9aa3b2', figure: 'efc' as const },
+          { label: 'Cost to date', val: fmt(kpis.actualsTotal), col: '#9aa3b2', figure: 'actuals' as const },
+          { label: 'To forecast',  val: fmt(totalForecastCost), col: '#FAEEDA', local: () => overMonths('Expenditure', m => costTotals[m] ?? 0, monthCostOf) },
           { label: 'Periods',      val: `${months.length}`,     col: '#DEE5B5' },
-        ].map(k => (
+        ].map((k: { label: string; val: string; col: string; figure?: 'adjustedSum' | 'efc' | 'actuals'; local?: () => Buildup }) => (
           <div key={k.label} className="flex-shrink-0">
             <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: 'rgba(168,196,224,0.5)' }}>{k.label}</div>
-            <div className="text-sm font-bold tabular-nums" style={{ color: k.col }}>{k.val}</div>
+            <div className="text-sm font-bold tabular-nums" style={{ color: k.col }}><Figure figure={k.figure} local={k.local}>{k.val}</Figure></div>
           </div>
         ))}
       </div>
@@ -451,7 +493,7 @@ export default function SCurveClient({
                 <SectionRow label="Income" bg="#253f6a" />
 
                 {/* Income totals row */}
-                <TotalsRow label="TOTAL INCOME" getVal={m => incomeTotals[m] ?? 0} bg="#e7f6ee" />
+                <TotalsRow label="TOTAL INCOME" getVal={m => incomeTotals[m] ?? 0} bg="#e7f6ee" drill={monthIncomeOf} />
 
                 {/* Income type rows */}
                 {incomeLabels.map((label, ri) => {
@@ -479,7 +521,7 @@ export default function SCurveClient({
                               fontStyle: 'italic', background: '#f0fce0',
                             }}>
                               {(contractIncome[m] ?? 0) > 0
-                                ? Math.round(contractIncome[m]).toLocaleString('en-IE')
+                                ? <Figure local={() => contractIncomeOf(m)}>{Math.round(contractIncome[m]).toLocaleString('en-IE')}</Figure>
                                 : '—'}
                             </div>
                           ) : (
@@ -501,7 +543,7 @@ export default function SCurveClient({
                 <SectionRow label="Expenditure" bg="#1a1d23" />
 
                 {/* Expenditure totals row */}
-                <TotalsRow label="TOTAL EXPENDITURE" getVal={m => costTotals[m] ?? 0} bg="#fbfbfc" />
+                <TotalsRow label="TOTAL EXPENDITURE" getVal={m => costTotals[m] ?? 0} bg="#fbfbfc" drill={monthCostOf} />
 
                 {/* Trade rows */}
                 {tradeSummaries.map((t, ri) => {
@@ -537,15 +579,15 @@ export default function SCurveClient({
                       </td>
                       {/* Frozen: Total EFC */}
                       <td style={{ ...frozen(W.name + W.date*2, ri % 2 === 0 ? '#fff' : '#f8faff'), padding: '5px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#1a1d23', fontWeight: 600, fontSize: 11 }}>
-                        {fmt(t.efc)}
+                        <Figure figure="efc" element={t.name}>{fmt(t.efc)}</Figure>
                       </td>
                       {/* Frozen: CTD */}
                       <td style={{ ...frozen(W.name + W.date*2 + W.money, ri % 2 === 0 ? '#fff' : '#f8faff'), padding: '5px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#5b626e', fontSize: 11 }}>
-                        {t.totalCTD ? fmt(t.totalCTD) : '—'}
+                        {t.totalCTD ? <Figure figure="ctd" element={t.name}>{fmt(t.totalCTD)}</Figure> : '—'}
                       </td>
                       {/* Frozen: Remaining */}
                       <td style={{ ...frozen(W.name + W.date*2 + W.money*2, ri % 2 === 0 ? '#fff' : '#f8faff'), padding: '5px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 700, fontSize: 11, color: t.remaining > 0 ? '#856c0b' : '#8b93a1', borderRight: '2px solid #e7e9ee' }}>
-                        {t.remaining > 0 ? fmt(t.remaining) : '—'}
+                        {t.remaining > 0 ? <Figure figure="leftToSpend" element={t.name}>{fmt(t.remaining)}</Figure> : '—'}
                       </td>
                       {/* Monthly cells */}
                       {months.map(m => {
@@ -686,14 +728,14 @@ export default function SCurveClient({
             {/* Summary KPI strip */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
-                { label: 'Total forecast cost',   val: fmtM(Object.values(costTotals).reduce((s,v) => s+v, 0)) },
-                { label: 'Forecast income (incl. margin)', val: fmtM(Object.values(incomeTotals).reduce((s,v)=>s+v,0)) },
+                { label: 'Total forecast cost',   val: fmtM(Object.values(costTotals).reduce((s,v) => s+v, 0)), local: () => overMonths('Expenditure', m => costTotals[m] ?? 0, monthCostOf) },
+                { label: 'Forecast income (incl. margin)', val: fmtM(Object.values(incomeTotals).reduce((s,v)=>s+v,0)), local: () => overMonths('Income', m => incomeTotals[m] ?? 0, monthIncomeOf) },
                 { label: 'Margin %',              val: `${marginPct}%` },
-                { label: 'Contract sum',           val: fmtM(adjustedSum) },
-              ].map(k => (
+                { label: 'Contract sum',           val: fmtM(adjustedSum), figure: 'adjustedSum' as const },
+              ].map((k: { label: string; val: string; figure?: 'adjustedSum'; local?: () => Buildup }) => (
                 <div key={k.label} style={{ background: '#f8faff', border: '0.5px solid #e7e9ee', borderRadius: 8, padding: '12px 14px' }}>
                   <div style={{ fontSize: 10, color: '#5b626e', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{k.label}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: '#1a1d23', fontVariantNumeric: 'tabular-nums' }}>{k.val}</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: '#1a1d23', fontVariantNumeric: 'tabular-nums' }}><Figure figure={k.figure} local={k.local}>{k.val}</Figure></div>
                 </div>
               ))}
             </div>
@@ -830,11 +872,17 @@ export default function SCurveClient({
                         className="grid-input" style={{ textAlign: 'left' }} placeholder="Apr 26" />
                     </td>
                     <td><input type="number" defaultValue={r.cumul_claimed || ''} onBlur={e => setHistRows(h => h.map((x,i) => i===idx ? {...x, cumul_claimed: +e.target.value} : x))} className="grid-input" /></td>
-                    <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#2d5a9a', fontWeight: 600 }}>{prev ? fmt(r.cumul_claimed - prev.cumul_claimed) : '—'}</div></td>
+                    <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#2d5a9a', fontWeight: 600 }}>{prev ? <Figure local={() => sumOf('Claimed in the month', r.month_label || 'Month', [
+                      ['',  'Cumulative, this month', r.cumul_claimed], ['-', `Cumulative, ${prev.month_label || 'month before'}`, prev.cumul_claimed],
+                      ['=', 'Claimed in the month', r.cumul_claimed - prev.cumul_claimed]])}>{fmt(r.cumul_claimed - prev.cumul_claimed)}</Figure> : '—'}</div></td>
                     <td><input type="number" defaultValue={r.cumul_certified || ''} onBlur={e => setHistRows(h => h.map((x,i) => i===idx ? {...x, cumul_certified: +e.target.value} : x))} className="grid-input" /></td>
-                    <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#2d5a9a', fontWeight: 600 }}>{prev ? fmt(r.cumul_certified - prev.cumul_certified) : '—'}</div></td>
+                    <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#2d5a9a', fontWeight: 600 }}>{prev ? <Figure local={() => sumOf('Certified in the month', r.month_label || 'Month', [
+                      ['',  'Cumulative, this month', r.cumul_certified], ['-', `Cumulative, ${prev.month_label || 'month before'}`, prev.cumul_certified],
+                      ['=', 'Certified in the month', r.cumul_certified - prev.cumul_certified]])}>{fmt(r.cumul_certified - prev.cumul_certified)}</Figure> : '—'}</div></td>
                     <td><input type="number" defaultValue={r.cumul_cost || ''} onBlur={e => setHistRows(h => h.map((x,i) => i===idx ? {...x, cumul_cost: +e.target.value} : x))} className="grid-input" /></td>
-                    <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#2d5a9a', fontWeight: 600 }}>{prev ? fmt(r.cumul_cost - prev.cumul_cost) : '—'}</div></td>
+                    <td><div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#2d5a9a', fontWeight: 600 }}>{prev ? <Figure local={() => sumOf('Cost in the month', r.month_label || 'Month', [
+                      ['',  'Cumulative, this month', r.cumul_cost], ['-', `Cumulative, ${prev.month_label || 'month before'}`, prev.cumul_cost],
+                      ['=', 'Cost in the month', r.cumul_cost - prev.cumul_cost]])}>{fmt(r.cumul_cost - prev.cumul_cost)}</Figure> : '—'}</div></td>
                     <td style={{ textAlign: 'center', padding: '0 4px' }}>
                       {role !== 'viewer' && (
                         <button onClick={() => setHistRows(h => h.filter((_,i) => i !== idx))}

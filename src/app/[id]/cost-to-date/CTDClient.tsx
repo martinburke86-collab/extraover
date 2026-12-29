@@ -1,4 +1,5 @@
 'use client'
+import { Figure } from '@/components/Figure'
 import { useRef, useState, useMemo, useTransition } from 'react'
 import { fmt, clx, CATEGORY_COLOURS } from '@/lib/utils'
 import { PageHeader, Badge } from '@/components/ui'
@@ -167,12 +168,12 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
         {Object.entries(tradeSums).map(([trade, s]) => (
           <div key={trade} className="flex-shrink-0 cursor-pointer" onClick={() => setTrade(tradeFilter === trade ? 'All' : trade)}>
             <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: '#6f7787' }}>{trade}</div>
-            <div className="text-sm font-bold tabular-nums" style={{ color: tradeFilter === trade ? '#34d399' : '#9aa3b2' }}>{fmt(s.total)}</div>
+            <div className="text-sm font-bold tabular-nums" style={{ color: tradeFilter === trade ? '#34d399' : '#9aa3b2' }}><Figure figure="ctd" element={trade}>{fmt(s.total)}</Figure></div>
           </div>
         ))}
         <div className="flex-shrink-0 ml-auto">
           <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: '#6f7787' }}>Grand total</div>
-          <div className="text-sm font-black tabular-nums text-white">{fmt(grandTotal)}</div>
+          <div className="text-sm font-black tabular-nums text-white"><Figure figure="ctd">{fmt(grandTotal)}</Figure></div>
         </div>
       </div>
 

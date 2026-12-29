@@ -10,6 +10,8 @@ import ViewerBanner from '@/components/ViewerBanner'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Role } from '@/lib/roleUtils'
 import { useTerms } from '@/lib/termsContext'
+import { Figure, sumOf as partsOf } from '@/components/Figure'
+import type { Buildup } from '@/lib/buildup'
 import { approvedValue, claimedValue, expectedRecovery, expectedIsOpen, marginValue } from '@/lib/variationValue'
 
 type Variation = {
@@ -171,6 +173,25 @@ export default function VariationsClient({ variations: initial, projectId, role 
     totalCostEst: sumOf(v => v.cost_estimate),
   }
 
+  // Build-ups from the register rows on this sheet
+  const listOf = (title: string, f: (v: Variation) => number, list: Variation[], rule?: string): Buildup => {
+    const hit = list.filter(v => f(v))
+    const total = hit.reduce((s, v) => s + f(v), 0)
+    return {
+      title, scope: list === rows ? 'Whole register' : 'Variations shown', value: total, rule: rule ?? 'Sum of the variations',
+      table: {
+        columns: [{ label: 'Ref', mono: true }, { label: 'Description' }, { label: 'Status' }, { label: title, right: true }],
+        rows: hit.map(v => ({ cells: [v.ref, v.description, v.status, f(v)] })),
+        total: ['Total', null, null, total],
+      },
+    }
+  }
+  const marginOf = (v: Variation): Buildup => partsOf('Margin', v.ref, [
+    ['', v.status === 'Approved' ? 'Approved value' : 'Expected recovery', marginValue(v)],
+    ['-', v.coded_cost > 0 ? 'Coded cost' : 'Cost estimate', costOf(v), v.coded_cost > 0 ? { drill: { figure: 'variationCost', id: v.id } } : { note: 'No lines coded yet' }],
+    ['=', 'Margin', marginValue(v) - costOf(v)],
+  ])
+
   // Select cell
   function SelectCell({ id, field, opts }: { id: string; field: string; opts: readonly string[] }) {
     const val = getVal(id, field) ?? opts[0]
@@ -205,15 +226,16 @@ export default function VariationsClient({ variations: initial, projectId, role 
       {/* Summary strip */}
       <div className="bg-[#1a1d23] px-6 py-2.5 flex items-center gap-6 flex-shrink-0 flex-wrap">
         {[
-          { label: 'Claimed (excl. rejected)', val: fmt(totals.claimed),  col: '#9aa3b2' },
-          { label: 'Approved',           val: fmt(totals.approved),        col: '#DEE5B5' },
-          { label: 'Expected recovery',  val: fmt(totals.expected),        col: '#ffffff' },
-          { label: 'Expected, not yet approved', val: fmt(totals.expected - totals.approved), col: '#FDE68A' },
-          { label: 'Total cost estimate', val: fmt(totals.totalCostEst),   col: '#9aa3b2' },
+          { label: 'Claimed (excl. rejected)', val: fmt(totals.claimed),  col: '#9aa3b2', local: () => listOf('Claimed', claimedValue, rows.filter(v => v.status !== 'Rejected')) },
+          { label: 'Approved',           val: fmt(totals.approved),        col: '#DEE5B5', local: () => listOf('Approved', approvedValue, rows) },
+          { label: 'Expected recovery',  val: fmt(totals.expected),        col: '#ffffff', local: () => listOf('Expected recovery', expectedRecovery, rows) },
+          { label: 'Expected, not yet approved', val: fmt(totals.expected - totals.approved), col: '#FDE68A',
+            local: () => listOf('Expected, not yet approved', v => expectedRecovery(v) - approvedValue(v), rows, 'Expected recovery less approved value') },
+          { label: 'Total cost estimate', val: fmt(totals.totalCostEst),   col: '#9aa3b2', local: () => listOf('Cost estimate', v => v.cost_estimate, rows) },
         ].map(k => (
           <div key={k.label} className="flex-shrink-0">
             <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: '#6f7787' }}>{k.label}</div>
-            <div className="text-sm font-bold tabular-nums" style={{ color: k.col }}>{k.val}</div>
+            <div className="text-sm font-bold tabular-nums" style={{ color: k.col }}><Figure local={k.local}>{k.val}</Figure></div>
           </div>
         ))}
       </div>
@@ -415,14 +437,14 @@ export default function VariationsClient({ variations: initial, projectId, role 
                         ? `Lines coded to ${v.ref}.${codedGap !== 0 ? ` ${codedGap > 0 ? '+' : ''}${Math.round(codedGap).toLocaleString('en-IE')} vs estimate.` : ''}`
                         : `No lines coded to ${v.ref} yet`}
                       style={{ fontVariantNumeric: 'tabular-nums', color: coded === 0 ? '#8b93a1' : (codedGap > 0 ? '#a23015' : '#1a1d23'), fontWeight: 600 }}>
-                      {coded > 0 ? fmt(coded) : '\u2014'}
+                      {coded > 0 ? <Figure figure="variationCost" id={v.id}>{fmt(coded)}</Figure> : '\u2014'}
                     </div>
                   </td>
                   <td data-col={6}><GridInput value={v.pct_complete ?? 0} onSave={v2 => saveCell(v.id, 'pct_complete', v2)} /></td>
                   <td>
                     <div className="ss-cell-ro ss-cell-ro-r font-bold"
                       style={{ color: margin >= 0 ? '#0a6e44' : '#a23015' }}>
-                      {fmt(margin)}
+                      <Figure local={() => marginOf(now)}>{fmt(margin)}</Figure>
                     </div>
                   </td>
                   <td data-col={7} style={{ padding: '2px 4px' }}><TextCell value={v.notes ?? ''} onSave={t => saveCell(v.id, 'notes', t)} placeholder="Notes…" disabled={viewer} /></td>
@@ -447,25 +469,25 @@ export default function VariationsClient({ variations: initial, projectId, role 
                   Totals ({filtered.length} variations)
                 </td>
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#1a1d23' }}>
-                  {fmt(sumOf(claimedValue, shown))}
+                  <Figure local={() => listOf('Claimed', claimedValue, shown)}>{fmt(sumOf(claimedValue, shown))}</Figure>
                 </td>
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#1a1d23' }}>
-                  {fmt(sumOf(approvedValue, shown))}
+                  <Figure local={() => listOf('Approved', approvedValue, shown)}>{fmt(sumOf(approvedValue, shown))}</Figure>
                 </td>
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#1a1d23' }}>
-                  {fmt(sumOf(expectedRecovery, shown))}
+                  <Figure local={() => listOf('Expected recovery', expectedRecovery, shown)}>{fmt(sumOf(expectedRecovery, shown))}</Figure>
                 </td>
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#5b626e' }}>
-                  {fmt(sumOf(v => v.cost_estimate, shown))}
+                  <Figure local={() => listOf('Cost estimate', v => v.cost_estimate, shown)}>{fmt(sumOf(v => v.cost_estimate, shown))}</Figure>
                 </td>
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#1a1d23' }}>
-                  {fmt(sumOf(v => v.coded_cost || 0, shown))}
+                  <Figure local={() => listOf('Coded cost', v => v.coded_cost || 0, shown)}>{fmt(sumOf(v => v.coded_cost || 0, shown))}</Figure>
                 </td>
                 <td />
                 <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                   {(() => {
                     const m = sumOf(v => marginValue(v) - costOf(v), shown)
-                    return <span style={{ color: m >= 0 ? '#0a6e44' : '#a23015' }}>{fmt(m)}</span>
+                    return <span style={{ color: m >= 0 ? '#0a6e44' : '#a23015' }}><Figure local={() => listOf('Margin', v => marginValue(v) - costOf(v), shown, 'Value less cost, each variation')}>{fmt(m)}</Figure></span>
                   })()}
                 </td>
                 <td colSpan={2} />

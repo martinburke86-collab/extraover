@@ -3,6 +3,8 @@ import { fmt, pct, clx, marginRag, marginRagSub } from '@/lib/utils'
 import type { DashboardKPIs, TradeSummary } from '@/lib/calculations'
 import type { HealthIssue } from '@/lib/healthCheck'
 import { PageHeader, Panel, SectionTitle, KpiCard, MovCell, RagChip } from '@/components/ui'
+import { Figure, sumOf } from '@/components/Figure'
+import type { Buildup, FigureKey } from '@/lib/buildup'
 import HealthBanner from '@/components/HealthBanner'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -69,9 +71,10 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
   const efcTrend   = firstSnap ? kpis.efc - firstSnap.efc : 0
   const efcDirUp   = efcTrend > 0 // EFC going up = bad
 
-  function DataRow({ label, curr, prev, bold, accent, pctFmt }: {
+  function DataRow({ label, curr, prev, bold, accent, pctFmt, figure, local }: {
     label: string; curr: number; prev?: number; bold?: boolean
     accent?: 'profit' | 'loss' | 'highlight'; pctFmt?: boolean
+    figure?: FigureKey; local?: () => Buildup
   }) {
     const f  = pctFmt ? pct : fmt
     const mv = prev !== undefined ? curr - prev : null
@@ -84,7 +87,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
         <td className={clx('py-2 text-[11px]', bold ? 'font-bold text-on-surface' : 'font-medium text-on-surface-variant')}>{label}</td>
         <td className={clx('py-2 text-right tabular-nums text-[11px]', bold ? 'font-black' : 'font-semibold',
           accent === 'profit' ? 'text-tertiary' : accent === 'loss' ? 'text-error' : 'text-on-surface')}>
-          {f(curr)}
+          <Figure figure={figure} local={local}>{f(curr)}</Figure>
         </td>
         <td className="py-2 text-right tabular-nums text-[11px] text-on-surface-variant hidden sm:table-cell">
           {prev !== undefined ? f(prev) : '–'}
@@ -95,6 +98,23 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
       </tr>
     )
   }
+
+  const WHOLE = 'Whole project'
+  const financialPctOf = () => sumOf('Financial % Complete', WHOLE, [
+    ['',  'Actuals incl. Accruals', kpis.actualsTotal, { drill: { figure: 'actuals' } }],
+    ['/', 'EFC', kpis.efc, { drill: { figure: 'efc' } }],
+    ['=', 'Financial % Complete', kpis.financialPct, { text: pct(kpis.financialPct) }],
+  ], { valueText: pct(kpis.financialPct), rule: 'Actual cost over EFC' })
+  const marginPctOf = () => sumOf('Forecast Margin %', WHOLE, [
+    ['',  'Forecast Margin', forecastMargin, { drill: { figure: 'forecastMargin' } }],
+    ['/', 'Projected Contract Sum', projectedSum, { drill: { figure: 'projectedSum' } }],
+    ['=', 'Forecast Margin %', fmPct, { text: pct(fmPct) }],
+  ], { valueText: pct(fmPct), rule: 'Forecast margin over projected contract sum' })
+  const savingsOf = () => sumOf('Savings / (Overrun)', WHOLE, [
+    ['',  'Forecast Margin', forecastMargin, { drill: { figure: 'forecastMargin' } }],
+    ['-', 'Original Margin', kpis.originalMargin, { drill: { figure: 'originalMargin' } }],
+    ['=', 'Savings / (Overrun)', savingsOverrun],
+  ], { rule: 'Forecast margin less original margin' })
 
   function ColHdrs() {
     return (
@@ -143,10 +163,11 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
             accent={rag === 'green' ? 'profit' : rag === 'red' ? 'loss' : 'warning'}
             trend={rag === 'green' ? 'up' : rag === 'red' ? 'down' : 'neutral'}
             sub={marginRagSub(fmPct, kpis.originalMargin, projectedSum)} />
-          <KpiCard label="Financial % Complete" value={pct(kpis.financialPct)} sub={`${fmt(kpis.actualsTotal)} spent`} />
+          <KpiCard label="Financial % Complete" value={pct(kpis.financialPct)} sub={`${fmt(kpis.actualsTotal)} spent`} local={financialPctOf} />
           <KpiCard
             label="Over / (Under) Claim"
             value={overUnder ? fmt(overUnder) : '–'}
+            figure="overUnder"
             accent={overUnder > 0 ? 'loss' : 'default'} />
           {(() => {
             const wip = kpis.cumulCertified - kpis.revenueReceived
@@ -154,6 +175,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
               <KpiCard
                 label={wip >= 0 ? 'WIP' : 'Overbilling'}
                 value={fmt(Math.abs(wip))}
+                figure="wip"
                 sub={wip >= 0 ? 'Certified not yet received' : 'Received exceeds certified'}
                 accent={wip >= 0 ? 'default' : 'warning'}
               />
@@ -329,17 +351,27 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                 {/* Main EV figures */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
                   {[
-                    { label: 'Certified to date',  val: fmt(ev),           sub: 'Cumulative certified',             col: 'text-on-surface' },
-                    { label: 'Cost to date',        val: fmt(ac),           sub: 'Actual cost incurred',             col: 'text-on-surface' },
-                    { label: 'Profit earned',       val: fmt(profitEarned), sub: `${pct(projMarginPct)} margin × certified`, col: profitGood ? 'text-tertiary' : 'text-error' },
+                    { label: 'Certified to date',  val: fmt(ev),           sub: 'Cumulative certified',             col: 'text-on-surface', figure: 'certified' as FigureKey },
+                    { label: 'Cost to date',        val: fmt(ac),           sub: 'Actual cost incurred',             col: 'text-on-surface', figure: 'actuals' as FigureKey },
+                    { label: 'Profit earned',       val: fmt(profitEarned), sub: `${pct(projMarginPct)} margin × certified`, col: profitGood ? 'text-tertiary' : 'text-error',
+                      local: () => sumOf('Profit earned', WHOLE, [
+                        ['',  'Cumulative Certified', ev, { drill: { figure: 'certified' } }],
+                        ['x', 'Forecast margin %', projMarginPct, { text: pct(projMarginPct), local: marginPctOf() }],
+                        ['=', 'Profit earned', profitEarned],
+                      ], { rule: 'Certified to date x forecast margin %' }) },
                     { label: 'CPI',                 val: cpi ? cpi.toFixed(2) : '—',
+                      local: cpi ? () => sumOf('CPI', WHOLE, [
+                        ['',  'Cumulative Certified', ev, { drill: { figure: 'certified' } }],
+                        ['/', 'Actuals incl. Accruals', ac, { drill: { figure: 'actuals' } }],
+                        ['=', 'CPI', cpi, { text: cpi.toFixed(2) }],
+                      ], { valueText: cpi.toFixed(2), rule: 'Certified over actual cost' }) : undefined,
                       sub: cpi ? (cpi >= 1 ? 'Cost efficient' : 'Cost overrun') : 'No cost data',
                       col: !cpi ? 'text-on-surface-variant' : cpi >= 1 ? 'text-tertiary' : 'text-error' },
                   ].map(k => (
                     <div key={k.label} className="bg-surface-container-low p-4 flex flex-col justify-between h-20">
                       <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">{k.label}</span>
                       <div>
-                        <span className={`text-2xl font-black tabular-nums tracking-tight ${k.col}`}>{k.val}</span>
+                        <span className={`text-2xl font-black tabular-nums tracking-tight ${k.col}`}><Figure figure={(k as any).figure} local={(k as any).local}>{k.val}</Figure></span>
                         <div className="text-[10px] font-bold text-on-surface-variant mt-0.5">{k.sub}</div>
                       </div>
                     </div>
@@ -351,7 +383,11 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                   <div>
                     <div className="flex justify-between text-[10px] mb-1 font-bold uppercase text-on-surface-variant">
                       <span>Cost Variance (EV − AC)</span>
-                      <span style={{ color: cvGood ? '#0a6e44' : '#a23015' }}>{fmt(cv)}</span>
+                      <span style={{ color: cvGood ? '#0a6e44' : '#a23015' }}><Figure local={() => sumOf('Cost Variance', WHOLE, [
+                        ['',  'Cumulative Certified', ev, { drill: { figure: 'certified' } }],
+                        ['-', 'Actuals incl. Accruals', ac, { drill: { figure: 'actuals' } }],
+                        ['=', 'Cost Variance', cv],
+                      ], { rule: 'Certified less actual cost' })}>{fmt(cv)}</Figure></span>
                     </div>
                     <div style={{ height: 6, background: '#e7e9ee', borderRadius: 3, overflow: 'hidden' }}>
                       <div style={{
@@ -368,7 +404,11 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                   <div>
                     <div className="flex justify-between text-[10px] mb-1 font-bold uppercase text-on-surface-variant">
                       <span>Schedule Variance (EV − PV)</span>
-                      <span style={{ color: svGood ? '#0a6e44' : '#a23015' }}>{fmt(sv)}</span>
+                      <span style={{ color: svGood ? '#0a6e44' : '#a23015' }}><Figure local={() => sumOf('Schedule Variance', WHOLE, [
+                        ['',  'Cumulative Certified', ev, { drill: { figure: 'certified' } }],
+                        ['-', 'Planned value', pv, { note: `Adjusted Contract Sum x ${pct(kpis.financialPct)} financially complete`, local: financialPctOf() }],
+                        ['=', 'Schedule Variance', sv],
+                      ], { rule: 'Certified less planned value' })}>{fmt(sv)}</Figure></span>
                     </div>
                     <div style={{ height: 6, background: '#e7e9ee', borderRadius: 3, overflow: 'hidden' }}>
                       <div style={{
@@ -404,19 +444,19 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                   <ColHdrs />
                   <tbody className="divide-y divide-outline-variant/5">
                     <SubHdr label="Contract" />
-                    <DataRow label="Original Contract Sum" curr={kpis.contractSum} />
-                    <DataRow label="Approved Variations"   curr={kpis.approvedVars} />
-                    <DataRow label="Adjusted Contract Sum" curr={adjustedSum}        bold accent="highlight" />
-                    <DataRow label="Expected, Not Yet Approved" curr={unapproved} />
-                    <DataRow label="Projected Contract Sum" curr={projectedSum}      bold accent="highlight" />
+                    <DataRow label="Original Contract Sum" curr={kpis.contractSum} figure="contractSum" />
+                    <DataRow label="Approved Variations"   curr={kpis.approvedVars} figure="approvedVars" />
+                    <DataRow label="Adjusted Contract Sum" curr={adjustedSum}        bold accent="highlight" figure="adjustedSum" />
+                    <DataRow label="Expected, Not Yet Approved" curr={unapproved} figure="expectedUnapproved" />
+                    <DataRow label="Projected Contract Sum" curr={projectedSum}      bold accent="highlight" figure="projectedSum" />
                     <SubHdr label="Forecast" />
-                    <DataRow label="Estimated Final Cost"  curr={kpis.efc}           prev={kpis.prevEfc} />
-                    <DataRow label="Forecast Margin (€)"   curr={forecastMargin}     prev={kpis.prevForecastMargin} bold accent={forecastMargin >= 0 ? 'profit' : 'loss'} />
-                    <DataRow label="Forecast Margin (%)"   curr={fmPct}              pctFmt />
+                    <DataRow label="Estimated Final Cost"  curr={kpis.efc}           prev={kpis.prevEfc} figure="efc" />
+                    <DataRow label="Forecast Margin (€)"   curr={forecastMargin}     prev={kpis.prevForecastMargin} bold accent={forecastMargin >= 0 ? 'profit' : 'loss'} figure="forecastMargin" />
+                    <DataRow label="Forecast Margin (%)"   curr={fmPct}              pctFmt local={marginPctOf} />
                     <SubHdr label="vs Budget" />
-                    <DataRow label="Original Budget"        curr={kpis.originalBudget} />
-                    <DataRow label="Original Margin"        curr={kpis.originalMargin} />
-                    <DataRow label="Savings / (Overrun)"    curr={savingsOverrun}      bold accent={savingsOverrun >= 0 ? 'profit' : 'loss'} />
+                    <DataRow label="Original Budget"        curr={kpis.originalBudget} figure="originalBudget" />
+                    <DataRow label="Original Margin"        curr={kpis.originalMargin} figure="originalMargin" />
+                    <DataRow label="Savings / (Overrun)"    curr={savingsOverrun}      bold accent={savingsOverrun >= 0 ? 'profit' : 'loss'} local={savingsOf} />
                   </tbody>
                 </table>
               </div>
@@ -432,7 +472,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
               <div className="mb-4">
                 <div className="flex justify-between text-[10px] mb-1.5 font-bold uppercase text-on-surface-variant">
                   <span>Cumulative Claimed</span>
-                  <span className="tabular-nums">{fmt(kpis.totalClaimed)} / {fmt(adjustedSum)}</span>
+                  <span className="tabular-nums"><Figure figure="claimed">{fmt(kpis.totalClaimed)}</Figure> / <Figure figure="adjustedSum">{fmt(adjustedSum)}</Figure></span>
                 </div>
                 <div className="w-full bg-surface-container h-2 overflow-hidden flex rounded-full">
                   <div className="bg-tertiary h-full"
@@ -451,16 +491,16 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                   <ColHdrs />
                   <tbody className="divide-y divide-outline-variant/5">
                     <SubHdr label="Applications & Certs" />
-                    <DataRow label="Total Claimed"          curr={kpis.totalClaimed}   prev={kpis.prevTotalClaimed} />
-                    <DataRow label="Cumul. Certified"       curr={kpis.cumulCertified}  bold />
+                    <DataRow label="Total Claimed"          curr={kpis.totalClaimed}   prev={kpis.prevTotalClaimed} figure="claimed" />
+                    <DataRow label="Cumul. Certified"       curr={kpis.cumulCertified}  bold figure="certified" />
                     <SubHdr label="WIP / Cash Position" />
-                    <DataRow label="Retention held by employer" curr={kpis.employerRetention} />
-                    <DataRow label="Retention held vs subs"     curr={-kpis.subRetentionHeld} />
-                    <DataRow label="Net retention position"     curr={kpis.employerRetention - kpis.subRetentionHeld} bold
+                    <DataRow label="Retention held by employer" curr={kpis.employerRetention} figure="employerRetention" />
+                    <DataRow label="Retention held vs subs"     curr={-kpis.subRetentionHeld} figure="subRetention" />
+                    <DataRow label="Net retention position"     curr={kpis.employerRetention - kpis.subRetentionHeld} bold figure="netRetention"
                       accent={kpis.employerRetention - kpis.subRetentionHeld >= 0 ? 'profit' : 'loss'} />
-                    <DataRow label="Revenue Received"       curr={kpis.revenueReceived} />
-                    <DataRow label="Total Paid"             curr={kpis.totalPaid} />
-                    <DataRow label="Cash Position"          curr={cashPos} prev={kpis.prevCashPosition} bold accent={cashPos >= 0 ? 'profit' : 'loss'} />
+                    <DataRow label="Revenue Received"       curr={kpis.revenueReceived} figure="received" />
+                    <DataRow label="Total Paid"             curr={kpis.totalPaid} figure="paid" />
+                    <DataRow label="Cash Position"          curr={cashPos} prev={kpis.prevCashPosition} bold accent={cashPos >= 0 ? 'profit' : 'loss'} figure="cashPosition" />
                     {(() => {
                       const wip         = kpis.cumulCertified - kpis.revenueReceived
                       const wipGood     = wip >= 0   // positive = money owed to us (normal)
@@ -469,6 +509,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                           <DataRow
                             label={wip >= 0 ? 'WIP (certified not received)' : 'Overbilling (received > certified)'}
                             curr={Math.abs(wip)}
+                            figure="wip"
                             bold
                             accent={wipGood ? 'profit' : 'highlight'}
                           />
@@ -476,11 +517,11 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                       )
                     })()}
                     <SubHdr label="Cost Analysis" />
-                    <DataRow label="Posted Costs"           curr={kpis.postedCostTotal} />
-                    <DataRow label="Accruals"               curr={kpis.accrualsTotal} />
-                    <DataRow label="Actuals incl. Accruals" curr={kpis.actualsTotal}    bold />
-                    <DataRow label="Financial % Complete"   curr={kpis.financialPct}    pctFmt />
-                    <DataRow label="Over / (Under) Claim"   curr={overUnder} prev={kpis.prevOverUnder} bold accent={overUnder > 0 ? 'loss' : 'profit'} />
+                    <DataRow label="Posted Costs"           curr={kpis.postedCostTotal} figure="posted" />
+                    <DataRow label="Accruals"               curr={kpis.accrualsTotal} figure="accruals" />
+                    <DataRow label="Actuals incl. Accruals" curr={kpis.actualsTotal}    bold figure="actuals" />
+                    <DataRow label="Financial % Complete"   curr={kpis.financialPct}    pctFmt local={financialPctOf} />
+                    <DataRow label="Over / (Under) Claim"   curr={overUnder} prev={kpis.prevOverUnder} bold accent={overUnder > 0 ? 'loss' : 'profit'} figure="overUnder" />
                   </tbody>
                 </table>
               </div>
@@ -499,7 +540,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                       {trades.filter(t => t.efc > 0 && t.budget - t.efc > 0).slice(0, 4).map(t => (
                         <div key={t.trade} className="flex items-center justify-between p-2 rounded-sm" style={{ background: '#F0FCE0' }}>
                           <span className="text-[11px] font-bold uppercase truncate mr-2">{t.trade}</span>
-                          <span className="text-[11px] font-black tabular-nums text-tertiary flex-shrink-0">+{fmt(t.budget - t.efc)}</span>
+                          <span className="text-[11px] font-black tabular-nums text-tertiary flex-shrink-0"><Figure figure="budgetVariance" element={t.trade}>+{fmt(t.budget - t.efc)}</Figure></span>
                         </div>
                       ))}
                       {trades.filter(t => t.efc > 0 && t.budget - t.efc > 0).length === 0 && (
@@ -513,7 +554,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                       {trades.filter(t => t.efc > 0 && t.budget - t.efc < 0).slice(0, 4).map(t => (
                         <div key={t.trade} className="flex items-center justify-between p-2 rounded-sm" style={{ background: '#fbeae6' }}>
                           <span className="text-[11px] font-bold uppercase truncate mr-2">{t.trade}</span>
-                          <span className="text-[11px] font-black tabular-nums text-error flex-shrink-0">{fmt(t.budget - t.efc)}</span>
+                          <span className="text-[11px] font-black tabular-nums text-error flex-shrink-0"><Figure figure="budgetVariance" element={t.trade}>{fmt(t.budget - t.efc)}</Figure></span>
                         </div>
                       ))}
                       {trades.filter(t => t.efc > 0 && t.budget - t.efc < 0).length === 0 && (

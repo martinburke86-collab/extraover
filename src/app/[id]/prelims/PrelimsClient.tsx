@@ -11,7 +11,9 @@ import BreakdownCell from '@/components/BreakdownCell'
 import CostCodeInput from '@/components/CostCodeInput'
 import GridInput from '@/components/GridInput'
 import { useTerms } from '@/lib/termsContext'
-import { calcPrelimAmount, programmeDrift, asLumpBasis, isWeekly } from '@/lib/prelimCalc'
+import { calcPrelimAmount, programmeDrift, asLumpBasis, isWeekly, prelimForecast, weeksLeft } from '@/lib/prelimCalc'
+import { Figure, sumOf } from '@/components/Figure'
+import type { Buildup } from '@/lib/buildup'
 import type { PrelimsProgramme, ProgrammeDrift } from '@/lib/prelimCalc'
 
 interface Props {
@@ -154,6 +156,100 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
     pfc:       acc.pfc       + calcPFC(it, weeksElapsed),
   }), { budget:0, ctd: other.ctd, committed: other.committed, amount:0, pfc: other.ctd + other.committed }), [items, weeksElapsed, other])
 
+  // ── Build-ups for the pane, from the figures this sheet already shows ─────
+  type Col = 'budget' | 'ctd' | 'committed' | 'costs' | 'amount' | 'pfc' | 'vs'
+  const COL: Record<Col, string> = {
+    budget: 'Budget', ctd: terms.costToDate, committed: terms.committed, costs: 'Total costs',
+    amount: 'Uncommitted', pfc: 'Projected Final Cost', vs: 'vs Budget',
+  }
+  const val = (it: PrelimItem, c: Col): number =>
+    c === 'budget' ? it.budget : c === 'ctd' ? it.ctd : c === 'committed' ? it.committed
+    : c === 'costs' ? it.ctd + it.committed : c === 'amount' ? calcAmount(it, weeksElapsed)
+    : c === 'pfc' ? calcPFC(it, weeksElapsed) : it.budget - calcPFC(it, weeksElapsed)
+
+  function itemOf(it: PrelimItem, c: Col): Buildup {
+    const scope = `${it.cost_code ? it.cost_code + ' ' : ''}${it.description}`
+    const part = (x: Col) => ({ local: itemOf(it, x) })
+    if (c === 'budget') return { title: COL.budget, scope, value: it.budget, note: 'Entered on this sheet.' }
+    if (c === 'ctd' || c === 'committed') {
+      if (!it.cost_code) return { title: COL[c], scope, value: val(it, c), note: 'No cost code on this item, so no lines reach it.' }
+      const sharing = items.filter(x => x.cost_code === it.cost_code)
+      const codeTotal = sharing.reduce((t, x) => t + val(x, c), 0)
+      const share = codeTotal ? val(it, c) / codeTotal : 1 / sharing.length
+      return sumOf(COL[c], scope, [
+        ['', `Lines on ${it.cost_code}`, codeTotal, { drill: { figure: c, code: it.cost_code } }],
+        ...(sharing.length > 1 ? [['x', 'Share of the code, by budget', share,
+          { text: `${(share * 100).toFixed(1)}%`, note: `${sharing.length} items share it` }] as any] : []),
+        ['=', COL[c], val(it, c)],
+      ])
+    }
+    if (c === 'costs') return sumOf(COL.costs, scope, [
+      ['', COL.ctd, it.ctd, part('ctd')], ['+', COL.committed, it.committed, part('committed')], ['=', COL.costs, val(it, c)],
+    ])
+    if (c === 'pfc') return sumOf(COL.pfc, scope, [
+      ['', COL.ctd, it.ctd, part('ctd')], ['+', COL.committed, it.committed, part('committed')],
+      ['+', COL.amount, val(it, 'amount'), part('amount')], ['=', COL.pfc, val(it, c)],
+    ], { rule: 'Cost to Date + Committed + Uncommitted' })
+    if (c === 'vs') return sumOf(COL.vs, scope, [
+      ['', COL.budget, it.budget], ['-', COL.pfc, val(it, 'pfc'), part('pfc')], ['=', COL.vs, val(it, c)],
+    ])
+    // Uncommitted, the same three cases as prelimCalc.ts
+    const forecast = prelimForecast(it, weeksElapsed)
+    const util = `${it.utilisation_pct}%`
+    if (isWeekly(it.unit)) {
+      const left = weeksLeft(it, weeksElapsed)
+      return sumOf(COL.amount, scope, [
+        ['',  'Qty x rate, a week', it.qty * it.rate, { note: `${it.qty} x ${fmt(it.rate, 2)}` }],
+        ['x', 'Weeks left', left, { text: String(left), note: `Finish week ${it.finish_week}, now week ${weeksElapsed}` }],
+        ['x', 'Utilisation', it.utilisation_pct / 100, { text: util }],
+        ['-', COL.committed, it.committed, { ...part('committed'), note: 'Already on order for those weeks' }],
+        ['=', COL.amount, val(it, c), { note: 'Never below zero' }],
+      ], { rule: 'Rate x weeks left, less Committed' })
+    }
+    const base: any = ['', 'Qty x rate x utilisation', forecast, { note: `${it.qty} x ${fmt(it.rate, 2)} x ${util}` }]
+    return asLumpBasis(it.lump_basis) === 'total'
+      ? sumOf(COL.amount, scope, [base,
+          ['-', COL.ctd, it.ctd, part('ctd')], ['-', COL.committed, it.committed, part('committed')],
+          ['=', COL.amount, val(it, c), { note: 'Never below zero' }],
+        ], { rule: 'Lump item on Total: forecast less cost and orders' })
+      : sumOf(COL.amount, scope, [base, ['=', COL.amount, val(it, c)]],
+          { rule: 'Lump item on To go: the rate is what is still to spend' })
+  }
+
+  function listOf(scope: string, list: PrelimItem[], c: Col, extra = 0): Buildup {
+    const total = list.reduce((t, it) => t + val(it, c), 0) + extra
+    return {
+      title: COL[c], scope, value: total, rule: 'Sum of the items',
+      table: {
+        columns: [{ label: 'Code', mono: true }, { label: 'Item' }, { label: COL[c], right: true }],
+        rows: [
+          ...list.map(it => ({ cells: [it.cost_code ?? '', it.description, val(it, c)], local: itemOf(it, c) })),
+          ...(extra ? [{ cells: ['', 'Other Preliminaries codes, not on this sheet', extra] }] : []),
+        ],
+        total: ['Total', null, total],
+      },
+    }
+  }
+
+  // The whole sheet by section. Codes with cost but no item count in the cost columns
+  function sheetOf(c: Col): Buildup {
+    const extra = c === 'ctd' ? other.ctd : c === 'committed' ? other.committed
+      : c === 'costs' || c === 'pfc' ? other.ctd + other.committed : c === 'vs' ? -(other.ctd + other.committed) : 0
+    const rows = Object.entries(sections).map(([name, list]) => {
+      const b = listOf(name, list, c)
+      return { cells: [name, b.value], local: b }
+    })
+    const total = rows.reduce((t, r) => t + (r.cells[1] as number), 0) + extra
+    return {
+      title: COL[c], scope: terms.prelims, value: total, rule: 'Sum of the sections',
+      table: {
+        columns: [{ label: 'Section' }, { label: COL[c], right: true }],
+        rows: [...rows, ...(extra ? [{ cells: ['Other codes, not on this sheet', extra] }] : [])],
+        total: ['Total', total],
+      },
+    }
+  }
+
   function toggleSection(s: string) {
     setCollapsed(p => { const n = new Set(Array.from(p)); n.has(s) ? n.delete(s) : n.add(s); return n })
   }
@@ -260,17 +356,17 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
       <div className="bg-primary text-on-primary hover:bg-primary-dim rounded px-4 py-1.5 text-xs font-bold uppercase tracking-tight transition-colors flex-shrink-0 border-b border-blue-800">
         <div className="px-6 py-2.5 flex items-center gap-8">
           {[
-            { label: 'Budget',                 val: fmt(totals.budget),                  col: '#9aa3b2' },
-            { label: 'Cost to Date',           val: fmt(totals.ctd),                     col: '#fbeae6' },
-            { label: 'Committed',              val: fmt(totals.committed),               col: '#fbeae6' },
-            { label: 'Uncommitted Remaining',  val: fmt(totals.amount),                  col: '#DEE5B5' },
-            { label: 'Projected Final Cost',   val: fmt(totals.pfc),                     col: '#fcf2e2' },
+            { label: 'Budget',                 val: fmt(totals.budget),                  col: '#9aa3b2', c: 'budget' as Col },
+            { label: 'Cost to Date',           val: fmt(totals.ctd),                     col: '#fbeae6', c: 'ctd' as Col },
+            { label: 'Committed',              val: fmt(totals.committed),               col: '#fbeae6', c: 'committed' as Col },
+            { label: 'Uncommitted Remaining',  val: fmt(totals.amount),                  col: '#DEE5B5', c: 'amount' as Col },
+            { label: 'Projected Final Cost',   val: fmt(totals.pfc),                     col: '#fcf2e2', c: 'pfc' as Col },
             { label: '▲ vs Budget',            val: fmt(totals.budget - totals.pfc),
-              col: totals.budget - totals.pfc >= 0 ? '#DEE5B5' : '#fbeae6' },
-          ].map(({ label, val, col }) => (
+              col: totals.budget - totals.pfc >= 0 ? '#DEE5B5' : '#fbeae6', c: 'vs' as Col },
+          ].map(({ label, val, col, c }) => (
             <div key={label} className="flex-shrink-0">
               <div className="text-[10px] uppercase tracking-wide" style={{ color: 'rgba(168,196,224,0.65)' }}>{label}</div>
-              <div className="text-sm font-bold tabular-nums mt-0.5" style={{ color: col }}>{val}</div>
+              <div className="text-sm font-bold tabular-nums mt-0.5" style={{ color: col }}><Figure local={() => sheetOf(c)}>{val}</Figure></div>
             </div>
           ))}
         </div>
@@ -461,15 +557,15 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
                       <span className="font-normal text-gray-500">({sItems.length})</span>
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold" style={{ color: '#8B0000' }}>{fmt(secTot.ctd)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold" style={{ color: '#8B0000' }}>{fmt(secTot.committed)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold text-gray-600">{fmt(secTot.ctd+secTot.committed)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold" style={{ color: '#8B0000' }}><Figure local={() => listOf(section, sItems, 'ctd')}>{fmt(secTot.ctd)}</Figure></td>
+                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold" style={{ color: '#8B0000' }}><Figure local={() => listOf(section, sItems, 'committed')}>{fmt(secTot.committed)}</Figure></td>
+                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold text-gray-600"><Figure local={() => listOf(section, sItems, 'costs')}>{fmt(secTot.ctd+secTot.committed)}</Figure></td>
                   <td colSpan={5} />
-                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold" style={{ color: '#7F4500' }}>{fmt(secTot.amount)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold" style={{ color: '#5b626e' }}>{fmt(secTot.pfc)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold" style={{ color: '#7F4500' }}><Figure local={() => listOf(section, sItems, 'amount')}>{fmt(secTot.amount)}</Figure></td>
+                  <td className="px-3 py-2 text-right tabular-nums text-xs font-bold" style={{ color: '#5b626e' }}><Figure local={() => listOf(section, sItems, 'pfc')}>{fmt(secTot.pfc)}</Figure></td>
                   <td className="px-3 py-2 text-right tabular-nums text-xs font-bold"
                     style={{ color: secTot.budget-secTot.pfc >= 0 ? '#2d6a1c' : '#c8412a' }}>
-                    {secTot.budget ? fmt(secTot.budget-secTot.pfc) : '–'}
+                    {secTot.budget ? <Figure local={() => listOf(section, sItems, 'vs')}>{fmt(secTot.budget-secTot.pfc)}</Figure> : '–'}
                   </td>
                   <td />
                 </tr>,
@@ -528,16 +624,16 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
                       {/* CTD and Committed: read-only, from the lines on this cost code */}
                       <td className="px-3 py-1.5 text-right tabular-nums text-xs text-gray-600"
                         title="From Cost to Date lines">
-                        {item.ctd ? item.ctd.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'}
+                        {item.ctd ? <Figure local={() => itemOf(item, 'ctd')}>{item.ctd.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Figure> : '–'}
                       </td>
                       <td className="px-3 py-1.5 text-right tabular-nums text-xs text-gray-600"
                         title="From Committed lines">
-                        {item.committed ? item.committed.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'}
+                        {item.committed ? <Figure local={() => itemOf(item, 'committed')}>{item.committed.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Figure> : '–'}
                       </td>
 
                       {/* Total Costs (read-only) */}
                       <td className="px-3 py-1.5 text-right tabular-nums text-gray-500 text-xs">
-                        {(item.ctd + item.committed) ? (item.ctd + item.committed).toLocaleString('en-IE', { minimumFractionDigits: 2 }) : '–'}
+                        {(item.ctd + item.committed) ? <Figure local={() => itemOf(item, 'costs')}>{(item.ctd + item.committed).toLocaleString('en-IE', { minimumFractionDigits: 2 })}</Figure> : '–'}
                       </td>
 
                       {/* Util % */}
@@ -604,18 +700,18 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
 
                       {/* Uncommitted amount */}
                       <td className="px-3 py-1.5 text-right tabular-nums font-medium" style={{ color: '#7F4500' }}>
-                        {amount ? amount.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'}
+                        <Figure local={() => itemOf(item, 'amount')}>{amount ? amount.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'}</Figure>
                       </td>
 
                       {/* PFC */}
                       <td className="px-3 py-1.5 text-right tabular-nums font-bold" style={{ color: '#5b626e' }}>
-                        {pfc.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        <Figure local={() => itemOf(item, 'pfc')}>{pfc.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Figure>
                       </td>
 
                       {/* vs Budget */}
                       <td className="px-3 py-1.5 text-right tabular-nums font-medium"
                         style={{ color: vsBudget === null ? '#8b93a1' : vsBudget >= 0 ? '#2d6a1c' : '#c8412a' }}>
-                        {vsBudget !== null ? vsBudget.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'}
+                        {vsBudget !== null ? <Figure local={() => itemOf(item, 'vs')}>{vsBudget.toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Figure> : '–'}
                       </td>
 
                       {/* Delete */}
@@ -653,20 +749,20 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
             <tr className="bg-cvr-profit-lt font-bold border-t-2 border-amber-300">
               <td colSpan={5} className="px-4 py-2.5 text-xs" style={{ color: '#5b626e' }}>TOTAL PRELIMINARIES</td>
               <td className="px-3 py-2.5 text-right tabular-nums text-xs" style={{ color: '#8B0000' }}>
-                {fmt(totals.ctd)}
+                <Figure local={() => sheetOf('ctd')}>{fmt(totals.ctd)}</Figure>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums text-xs" style={{ color: '#8B0000' }}>
-                {fmt(totals.committed)}
+                <Figure local={() => sheetOf('committed')}>{fmt(totals.committed)}</Figure>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums text-xs text-gray-600">
-                {fmt(totals.ctd + totals.committed)}
+                <Figure local={() => sheetOf('costs')}>{fmt(totals.ctd + totals.committed)}</Figure>
               </td>
               <td colSpan={5} />
-              <td className="px-3 py-2.5 text-right tabular-nums text-xs" style={{ color: '#7F4500' }}>{fmt(totals.amount)}</td>
-              <td className="px-3 py-2.5 text-right tabular-nums text-xs" style={{ color: '#5b626e' }}>{fmt(totals.pfc)}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums text-xs" style={{ color: '#7F4500' }}><Figure local={() => sheetOf('amount')}>{fmt(totals.amount)}</Figure></td>
+              <td className="px-3 py-2.5 text-right tabular-nums text-xs" style={{ color: '#5b626e' }}><Figure local={() => sheetOf('pfc')}>{fmt(totals.pfc)}</Figure></td>
               <td className="px-3 py-2.5 text-right tabular-nums text-xs"
                 style={{ color: totals.budget - totals.pfc >= 0 ? '#2d6a1c' : '#c8412a' }}>
-                {totals.budget ? fmt(totals.budget - totals.pfc) : '–'}
+                {totals.budget ? <Figure local={() => sheetOf('vs')}>{fmt(totals.budget - totals.pfc)}</Figure> : '–'}
               </td>
               <td />
             </tr>
