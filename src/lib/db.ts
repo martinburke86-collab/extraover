@@ -15,12 +15,20 @@ export const db = createClient(
       }
 )
 
+// A schema statement that did not apply, and why
+export interface MigrationFailure { statement: string; error: string }
+
+// Kept on globalThis because Next.js can load this file more than once in a
+// process (pages and API routes are bundled apart), and each copy would
+// otherwise run the setup and hold its own list of failures
+const state: { ready: Promise<void> | null; migrationFailures: MigrationFailure[] } =
+  ((globalThis as any).__extraoverDb ??= { ready: null, migrationFailures: [] })
+
 // Schema setup runs once per server process (a cold start), not once per
 // request: it is about 20 round trips to the database. A failed run is retried.
-let ready: Promise<void> | null = null
 export function initDB(): Promise<void> {
-  if (!ready) ready = setupDB().catch(err => { ready = null; throw err })
-  return ready
+  if (!state.ready) state.ready = setupDB().catch(err => { state.ready = null; throw err })
+  return state.ready
 }
 
 async function setupDB() {
@@ -315,9 +323,32 @@ export function cuid(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36)
 }
 
-// Run lightweight column migrations on every cold start
-const loggedMigrations = new Set<string>()
+// What failed on this server's last run, read by the health checks so a
+// failure shows on the dashboard and not only in the server log
+export function getMigrationFailures(): MigrationFailure[] { return state.migrationFailures }
 
+// "duplicate column name" is SQLite saying an ADD COLUMN has already run, the
+// one expected error. CREATE ... IF NOT EXISTS never errors when applied
+const ALREADY_APPLIED = /duplicate column name/i
+
+// Runs each statement in order. An already-applied one is passed over quietly.
+// Any other error is logged and returned, and the rest still run so the app
+// stays up. Adds only: nothing here drops a table or rewrites a row
+export async function applyMigrations(statements: string[], client: Pick<typeof db, 'execute'> = db): Promise<MigrationFailure[]> {
+  const failures: MigrationFailure[] = []
+  for (const sql of statements) {
+    try { await client.execute(sql) } catch (err: any) {
+      const error = String(err?.message ?? err)
+      if (ALREADY_APPLIED.test(error)) continue
+      const statement = sql.trim().split('\n')[0].replace(/\s*\($/, '')
+      failures.push({ statement, error })
+      console.error(`Migration failed: ${statement}: ${error}`)
+    }
+  }
+  return failures
+}
+
+// Run lightweight column migrations on every cold start
 export async function runMigrations() {
   const cols = [
     `ALTER TABLE subcontractors ADD COLUMN order_value REAL`,
@@ -370,15 +401,7 @@ export async function runMigrations() {
     `CREATE TABLE IF NOT EXISTS login_attempts (email TEXT NOT NULL, at INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS login_attempts_email ON login_attempts (email, at)`,
   ]
-  for (const sql of cols) {
-    try { await db.execute(sql) } catch (err: any) {
-      // "duplicate column" means it has already run. Anything else is a real
-      // fault: log it once, and carry on so the app stays up
-      if (/duplicate column/i.test(String(err?.message)) || loggedMigrations.has(sql)) continue
-      loggedMigrations.add(sql)
-      console.error(`Migration failed: ${sql.trim().split('\n')[0]}`, err?.message ?? err)
-    }
-  }
+  state.migrationFailures = await applyMigrations(cols)
 }
 
 // ── Prelims table (add to initDB) ─────────────────────────────────────────

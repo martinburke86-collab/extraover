@@ -18,9 +18,11 @@ const freePort = () => new Promise((resolve, reject) => {
   s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)) })
 })
 
-export async function start() {
+// prepare(dbFile) runs before the server starts, to set up the throwaway database
+export async function start({ prepare } = {}) {
   if (!existsSync(path.join(ROOT, '.next', 'BUILD_ID'))) throw new Error('No build found. Run npm run build first.')
   const dir = mkdtempSync(path.join(tmpdir(), 'extraover-test-'))
+  if (prepare) await prepare(path.join(dir, 'cvr.db'))
   const port = await freePort()
   const base = `http://localhost:${port}`
   let log = ''

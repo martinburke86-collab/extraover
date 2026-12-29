@@ -21,6 +21,7 @@ export function runHealthChecks(
     orphanLines?: { ctd: number; committed: number; forecast: number }
     codesOffElement?: { code: string; trade: string }[]
     subs?: { name: string; overCertified: boolean; taxExpired: boolean; certified: number; orderValue: number }[]
+    migrationFailures?: { statement: string; error: string }[]
   }
 ): HealthIssue[] {
   const issues: HealthIssue[] = []
@@ -34,6 +35,17 @@ export function runHealthChecks(
       title: 'Contract sum not set',
       detail: 'Without a contract sum the dashboard KPIs cannot calculate correctly.',
       href: 'settings',
+    })
+  }
+
+  // A schema update that did not apply. No sheet fixes it, so there is no link
+  const failed = extras?.migrationFailures ?? []
+  if (failed.length > 0) {
+    const first = `${failed[0].statement}: ${failed[0].error}`.slice(0, 160)
+    issues.push({
+      id: 'database-update-failed', severity: 'error',
+      title: `${failed.length} database update${failed.length > 1 ? 's' : ''} failed`,
+      detail: `${first}${failed.length > 1 ? `, and ${failed.length - 1} more` : ''}. Figures that rely on it may not save. Tell your administrator.`,
     })
   }
 

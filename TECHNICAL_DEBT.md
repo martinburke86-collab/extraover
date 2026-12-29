@@ -13,6 +13,7 @@ The current migration approach wraps every `ALTER TABLE` in a silent `try/catch`
 
 **Fix:**
 - Done in v55: failures other than "duplicate column" are logged with the SQL and the error
+- Done in v57: a failure is also an error on the dashboard, Checks and the period lock (`database-update-failed`), and is covered by `tests/migrations.test.mjs`
 - Add a `schema_migrations` table to track which migrations have been applied (idempotent runner)
 - Consider migrating to `drizzle-kit` or a lightweight migration tracker like `umzug`
 
