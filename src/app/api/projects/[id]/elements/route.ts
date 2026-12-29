@@ -3,6 +3,8 @@ import { db, initDB, cuid } from '@/lib/db'
 import * as XLSX from 'xlsx'
 import { removeElement } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { getSession } from '@/lib/getSession'
+import { auditChanges, auditMoney } from '@/lib/audit'
 
 // GET — list all trades for this project
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
@@ -131,9 +133,12 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
   await initDB()
   const { tradeId, budget, name, sortOrder } = await req.json()
 
+  const oldR = await db.execute({ sql: 'SELECT name, budget FROM trades WHERE id=? AND project_id=?', args: [tradeId, params.id] })
+  const old = oldR.rows[0] as any
+  if (!old) return NextResponse.json({ error: 'Element not found' }, { status: 404 })
+  const oldName = String(old.name ?? '')
+
   if (name) {
-    const oldR = await db.execute({ sql: 'SELECT name FROM trades WHERE id=? AND project_id=?', args: [tradeId, params.id] })
-    const oldName = String((oldR.rows[0] as any)?.name ?? '')
     await db.execute({
       sql: 'UPDATE trades SET name=?, sort_order=?, budget=? WHERE id=? AND project_id=?',
       args: [name, sortOrder ?? 0, budget ?? 0, tradeId, params.id],
@@ -151,6 +156,11 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
       args: [budget ?? 0, tradeId, params.id],
     })
   }
+  const session = await getSession()
+  await auditChanges(params.id, 'Budget', name || oldName, [
+    { field: 'Element name', old: oldName, next: name || oldName },
+    { field: 'Budget', old: auditMoney(Number(old.budget)), next: auditMoney(Number(budget ?? 0)) },
+  ], session?.name ?? 'Unknown')
   return NextResponse.json({ ok: true })
 }
 

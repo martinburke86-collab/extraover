@@ -3,8 +3,10 @@ import { initDB, db } from '@/lib/db'
 import CTDClient from './CTDClient'
 export const dynamic = 'force-dynamic'
 
-export default async function CTDPage(props: { params: Promise<{ id: string }> }) {
+export default async function CTDPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ element?: string }> }) {
   const params = await props.params
+  // ?element= opens the sheet filtered, as the build-up pane links do
+  const { element } = await props.searchParams
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const [linesResult, codesResult, varsResult, certSumsResult] = await Promise.all([
@@ -54,5 +56,5 @@ export default async function CTDPage(props: { params: Promise<{ id: string }> }
     .filter(x => x.suggested > 0)
 
   return <CTDClient lines={linesResult.rows as any[]} costCodes={codesResult.rows as any[]}
-    variations={varsResult.rows as any[]} accrualSuggestions={accrualSuggestions} projectId={params.id} />
+    variations={varsResult.rows as any[]} accrualSuggestions={accrualSuggestions} projectId={params.id} initialElement={typeof element === 'string' ? element : undefined} />
 }

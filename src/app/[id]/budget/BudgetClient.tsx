@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui'
 import { useGridNav } from '@/lib/tableUtils'
 import GridInput from '@/components/GridInput'
 import ViewerBanner from '@/components/ViewerBanner'
+import { Figure } from '@/components/Figure'
 import { Plus, Trash2, Upload } from 'lucide-react'
 import type { Role } from '@/lib/roleUtils'
 import { useRouter } from 'next/navigation'
@@ -297,22 +298,22 @@ export default function BudgetClient({
                   </td>
                   <td>
                     <div className="ss-cell-ro ss-cell-ro-r" style={{ color: isOver ? '#a23015' : '#1a1d23', fontWeight: 700 }}>
-                      {r.efc ? fmt(r.efc) : '—'}
+                      {r.efc ? <Figure figure="efc" element={r.name}>{fmt(r.efc)}</Figure> : '—'}
                     </div>
                   </td>
                   <td>
                     <div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}>
-                      {r.totalCTD ? fmt(r.totalCTD) : '—'}
-                    </div>
-                  </td>
-                  <td>
-                    <div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#856c0b' }}>
-                      {r.committed ? fmt(r.committed) : '—'}
+                      {r.totalCTD ? <Figure figure="ctd" element={r.name}>{fmt(r.totalCTD)}</Figure> : '—'}
                     </div>
                   </td>
                   <td>
                     <div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}>
-                      {r.uncommitted ? fmt(r.uncommitted) : '—'}
+                      {r.committed ? <Figure figure="committed" element={r.name}>{fmt(r.committed)}</Figure> : '—'}
+                    </div>
+                  </td>
+                  <td>
+                    <div className="ss-cell-ro ss-cell-ro-r" style={{ color: '#5b626e' }}>
+                      {r.uncommitted ? <Figure figure="uncommitted" element={r.name}>{fmt(r.uncommitted)}</Figure> : '—'}
                     </div>
                   </td>
                   <td>

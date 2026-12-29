@@ -40,7 +40,11 @@ export interface PrelimsReconciliation {
 
 export interface TradeSummary {
   id: string; trade: string; sortOrder: number
-  valueCertified: number; varsNotAgreed: number; adjustments: number; finalValue: number
+  valueCertified: number; varsNotAgreed: number; adjustments: number
+  // Projected final value (v61): the element's share of the adjusted contract
+  // sum, split by budget. Value certified plays no part in it
+  finalValue: number
+  valueShare: number           // that share, 0 to 1
   postedCost: number; accruals: number; subRecon: number; totalCTD: number
   committed: number
   uncommitted: number          // forecast remaining (varies by method)
@@ -212,6 +216,25 @@ export async function getPrelimsReconciliation(projectId: string, trades: TradeS
   }
 }
 
+// ── Adjusted contract sum, the one copy ───────────────────────────────────
+// Contract sum plus approved variations. Once the variations register is in
+// use it drives approved vars; the settings field is only a fallback for
+// register-less projects.
+export async function getAdjustedSum(projectId: string, proj?: any):
+  Promise<{ contractSum: number; approvedVars: number; adjustedSum: number }> {
+  const p = proj ?? (await db.execute({ sql: 'SELECT contract_sum, approved_vars FROM projects WHERE id=?', args: [projectId] })).rows[0] as any
+  const varAgg = await db.execute({
+    sql: `SELECT COUNT(*) as n,
+                 SUM(CASE WHEN status='Approved' THEN income_value ELSE 0 END) as appr
+          FROM variations WHERE project_id=?`,
+    args: [projectId],
+  })
+  const va = varAgg.rows[0] as any
+  const contractSum  = Number(p?.contract_sum) || 0
+  const approvedVars = Number(va?.n) > 0 ? (Number(va?.appr) || 0) : (Number(p?.approved_vars) || 0)
+  return { contractSum, approvedVars, adjustedSum: contractSum + approvedVars }
+}
+
 // ── Trade summaries with full EFC breakdown ──────────────────────────────
 export async function getTradeSummaries(projectId: string): Promise<TradeSummary[]> {
   const projR = await db.execute({ sql: 'SELECT * FROM projects WHERE id=?', args: [projectId] })
@@ -269,12 +292,11 @@ export async function getTradeSummaries(projectId: string): Promise<TradeSummary
   commR.rows.forEach(r => { commMap[r.trade as string] = Number(r.committed)||0 })
   fcstR.rows.forEach(r => { fcstMap[r.trade as string] = Number(r.forecast)||0 })
 
-  return tradesR.rows.map(t => {
+  const rows = tradesR.rows.map(t => {
     const trade   = t.name as string
     const vc      = Number(t.value_certified)  || 0
     const vna     = Number(t.vars_not_agreed)  || 0
     const adj     = Number(t.adjustments)      || 0
-    const fv      = vc + vna + adj
     const ctd     = ctdMap[trade] || { posted: 0, accruals: 0, subRecon: 0 }
     const totalCTD    = ctd.posted + ctd.accruals + ctd.subRecon
     const committed   = commMap[trade] || 0
@@ -301,22 +323,34 @@ export async function getTradeSummaries(projectId: string): Promise<TradeSummary
     }
 
     const efc         = totalCTD + committed + uncommitted
-    const projectedPL = fv - efc
 
     return {
       id:             t.id as string,
       trade, sortOrder: Number(t.sort_order),
-      valueCertified: vc, varsNotAgreed: vna, adjustments: adj, finalValue: fv,
+      valueCertified: vc, varsNotAgreed: vna, adjustments: adj,
       postedCost: ctd.posted, accruals: ctd.accruals, subRecon: ctd.subRecon, totalCTD,
       committed, uncommitted, efc,
       forecastMethod:  method,
       forecastHardKey: hardKey,
       budget:          tradeBudget,
-      projectedPL,
-      plPct:           fv ? projectedPL / fv : 0,
       leftToSpend:     efc - totalCTD,
       pctVoverCTD:     vc ? totalCTD / vc : 0,
     }
+  })
+
+  // Projected P/L = projected final value less EFC. The contract sum is not
+  // held by element, so the adjusted contract sum is shared out by budget
+  // (by EFC when no budgets are set). The elements then add up to the
+  // dashboard's forecast margin. Value certified to date is not used.
+  const { adjustedSum } = await getAdjustedSum(projectId, proj)
+  const totalBudget = rows.reduce((s, r) => s + Math.max(0, r.budget), 0)
+  const totalEfc    = rows.reduce((s, r) => s + Math.max(0, r.efc), 0)
+  return rows.map(r => {
+    const valueShare = totalBudget > 0 ? Math.max(0, r.budget) / totalBudget
+      : totalEfc > 0 ? Math.max(0, r.efc) / totalEfc : 0
+    const finalValue  = adjustedSum * valueShare
+    const projectedPL = finalValue - r.efc
+    return { ...r, valueShare, finalValue, projectedPL, plPct: finalValue ? projectedPL / finalValue : 0 }
   })
 }
 
@@ -327,20 +361,9 @@ export async function getDashboardKPIs(projectId: string): Promise<DashboardKPIs
   if (!p) throw new Error('Project not found')
 
   const projectName    = String(p.name || "")
-  const contractSum    = Number(p.contract_sum)    || 0
-  // Single source of truth: once the variations register is in use, it drives
-  // approved vars; the settings field is only a fallback for register-less projects.
-  const varAgg = await db.execute({
-    sql: `SELECT COUNT(*) as n,
-                 SUM(CASE WHEN status='Approved' THEN income_value ELSE 0 END) as appr
-          FROM variations WHERE project_id=?`,
-    args: [projectId],
-  })
-  const va = varAgg.rows[0] as any
-  const approvedVars = Number(va?.n) > 0 ? (Number(va?.appr) || 0) : (Number(p.approved_vars) || 0)
+  const { contractSum, approvedVars, adjustedSum } = await getAdjustedSum(projectId, p)
   const originalBudget = Number(p.original_budget) || 0
   const originalMargin = Number(p.original_margin) || 0
-  const adjustedSum    = contractSum + approvedVars
 
   const trades          = await getTradeSummaries(projectId)
   const efc             = trades.reduce((s, t) => s + t.efc, 0)

@@ -1,4 +1,6 @@
 import { clx, MARGIN_RAG, type MarginRag } from '@/lib/utils'
+import { Figure } from './Figure'
+import type { FigureKey } from '@/lib/buildup'
 
 // ── Page Header ───────────────────────────────────────────────────────────
 // White bar with thin bottom border — matches Stitch header pattern
@@ -53,9 +55,10 @@ export function SectionTitle({ children, action }: { children: React.ReactNode; 
 }
 
 // ── KPI Card ──────────────────────────────────────────────────────────────
-export function KpiCard({ label, value, sub, trend, accent = 'default' }: {
+export function KpiCard({ label, value, sub, trend, accent = 'default', figure }: {
   label: string; value: string; sub?: string; trend?: 'up' | 'down' | 'neutral'
   accent?: 'default' | 'profit' | 'loss' | 'warning'
+  figure?: FigureKey   // makes the value open its build-up
 }) {
   const valueColour: Record<string, string> = {
     default: 'text-on-surface',
@@ -71,7 +74,7 @@ export function KpiCard({ label, value, sub, trend, accent = 'default' }: {
       <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">{label}</span>
       <div>
         <span className={clx('text-2xl font-black tabular-nums tracking-tight', valueColour[accent])}>
-          {value}
+          {figure ? <Figure figure={figure}>{value}</Figure> : value}
         </span>
         {sub && (
           <div className={clx('flex items-center gap-1 text-[10px] font-bold mt-1',

@@ -284,7 +284,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
     })
 
     ;[['A','Element',C.navy,C.white],['B','Method',C.navy,C.white],
-      ['C','Budget',C.navyMid,C.white],['D','Val Certified',C.red,C.white],['E','Vars N/A',C.red,C.white],['F','Final Value',C.red,C.white],
+      ['C','Budget',C.navyMid,C.white],['D','Val Certified',C.red,C.white],['E','Vars N/A',C.red,C.white],['F','Proj Value',C.red,C.white],
       ['G','Posted Cost',C.navyMid,C.white],['H','Accruals',C.navyMid,C.white],['I','Total CTD',C.navyMid,C.white],
       ['J','Committed',C.olive,C.black],['K','Uncommitted',C.olive,C.black],['L','EFC',C.olive,C.black],
       ['M','Proj P/L',C.gold,C.black],['N','P/L %',C.goldLt,C.black],['O','Left to Spend',C.goldLt,C.black],

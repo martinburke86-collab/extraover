@@ -2,6 +2,8 @@
 import { useState, useMemo } from 'react'
 import { fmt, clx, CATEGORIES, CATEGORY_COLOURS } from '@/lib/utils'
 import { PageHeader, Badge } from '@/components/ui'
+import { Figure } from '@/components/Figure'
+import type { FigureRef } from '@/lib/buildup'
 
 import type { BreakdownLine, BreakdownElement } from '@/lib/efcBreakdown'
 
@@ -56,10 +58,12 @@ const TYPE_COLOURS: Record<string, string> = {
 
 const codeCount = (rows: Line[]) => rows.filter(l => l.isCode).length
 
-function Money({ v, cls }: { v: number; cls?: string }) {
+// With `of`, the figure opens its build-up
+function Money({ v, cls, of }: { v: number; cls?: string; of?: FigureRef }) {
+  const text = v === 0 ? '–' : fmt(v)
   return (
     <span className={clx('tabular-nums', cls, v === 0 ? 'text-on-surface-variant/40' : '')}>
-      {v === 0 ? '–' : fmt(v)}
+      {of ? <Figure {...of}>{text}</Figure> : text}
     </span>
   )
 }
@@ -114,10 +118,10 @@ function ByElement({ lines, elements }: { lines: Line[]; elements: BreakdownElem
               <span className="block font-mono text-[10px] font-normal uppercase tracking-wide text-on-surface-variant">{METHOD_LABELS[v.method]}</span>
             </td>
             <td className="px-4 py-2.5 text-right text-xs text-on-surface-variant">{v.count}</td>
-            <td className="px-4 py-2.5 text-right"><Money v={v.ctd} cls={COL.ctd} /></td>
-            <td className="px-4 py-2.5 text-right"><Money v={v.committed} cls={COL.committed} /></td>
-            <td className="px-4 py-2.5 text-right"><Money v={v.uncommitted} cls={COL.uncommitted} /></td>
-            <td className="px-4 py-2.5 text-right"><Money v={v.efc} cls={COL.efc} /></td>
+            <td className="px-4 py-2.5 text-right"><Money v={v.ctd} cls={COL.ctd} of={{ figure: 'ctd', element: trade }} /></td>
+            <td className="px-4 py-2.5 text-right"><Money v={v.committed} cls={COL.committed} of={{ figure: 'committed', element: trade }} /></td>
+            <td className="px-4 py-2.5 text-right"><Money v={v.uncommitted} cls={COL.uncommitted} of={{ figure: 'uncommitted', element: trade }} /></td>
+            <td className="px-4 py-2.5 text-right"><Money v={v.efc} cls={COL.efc} of={{ figure: 'efc', element: trade }} /></td>
             <td className="px-4 py-2.5 text-right">
               <div className="flex flex-col items-end gap-1">
                 <span className="text-xs tabular-nums text-on-surface-variant">
@@ -133,10 +137,10 @@ function ByElement({ lines, elements }: { lines: Line[]; elements: BreakdownElem
         <tr className="bg-[#5b626e]/5 border-t-2 border-[#5b626e]/30">
           <td className="px-4 py-2.5 font-bold text-on-surface text-sm">Total</td>
           <td className="px-4 py-2.5 text-right text-xs text-on-surface-variant">{totals.count}</td>
-          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.ctd} cls={COL.ctd} /></td>
-          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.committed} cls={COL.committed} /></td>
-          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.uncommitted} cls={COL.uncommitted} /></td>
-          <td className="px-4 py-2.5 text-right font-bold text-sm text-on-surface"><Money v={totals.efc} /></td>
+          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.ctd} cls={COL.ctd} of={{ figure: 'ctd' }} /></td>
+          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.committed} cls={COL.committed} of={{ figure: 'committed' }} /></td>
+          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.uncommitted} cls={COL.uncommitted} of={{ figure: 'uncommitted' }} /></td>
+          <td className="px-4 py-2.5 text-right font-bold text-sm text-on-surface"><Money v={totals.efc} of={{ figure: 'efc' }} /></td>
           <td className="px-4 py-2.5 text-right text-xs font-bold text-on-surface-variant">100%</td>
         </tr>
       </tbody>
@@ -218,9 +222,9 @@ function ByCostCode({ lines }: { lines: Line[] }) {
                   </span>
                 )}
               </td>
-              <td className="px-3 py-2 text-right text-xs"><Money v={l.ctd} cls={COL.ctd} /></td>
-              <td className="px-3 py-2 text-right text-xs"><Money v={l.committed} cls={COL.committed} /></td>
-              <td className="px-3 py-2 text-right text-xs"><Money v={l.uncommitted} cls={COL.uncommitted} /></td>
+              <td className="px-3 py-2 text-right text-xs"><Money v={l.ctd} cls={COL.ctd} of={l.isCode ? { figure: 'ctd', code: l.code } : undefined} /></td>
+              <td className="px-3 py-2 text-right text-xs"><Money v={l.committed} cls={COL.committed} of={l.isCode ? { figure: 'committed', code: l.code } : undefined} /></td>
+              <td className="px-3 py-2 text-right text-xs"><Money v={l.uncommitted} cls={COL.uncommitted} of={l.isCode ? undefined : { figure: 'uncommitted', element: l.trade }} /></td>
               <td className="px-3 py-2 text-right text-xs"><Money v={l.efc} cls={COL.efc} /></td>
               <td className="px-3 py-2 text-right">
                 <div className="flex flex-col items-end gap-1">

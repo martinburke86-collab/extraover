@@ -33,6 +33,7 @@ export default function GridInput({
   const ref       = useRef<HTMLInputElement>(null)
   const focused   = useRef(false)
   const committed = useRef(value)
+  const shown     = useRef('')   // text put in the cell on focus
 
   // Sync display value only when not actively editing
   useEffect(() => {
@@ -65,12 +66,19 @@ export default function GridInput({
         e.target.value = committed.current ? String(
           allowDecimals ? committed.current : Math.round(committed.current)
         ) : ''
+        shown.current = e.target.value
         // Select all for easy overwrite
         e.target.select()
       }}
 
       onBlur={(e) => {
+        if (!focused.current) return   // Enter already saved
         focused.current = false
+        // Nothing typed: keep the stored figure, cents included, and do not save
+        if (e.target.value === shown.current) {
+          e.target.value = fmt(committed.current, allowDecimals)
+          return
+        }
         const v = parse(e.target.value)
         committed.current = v
         // Reformat for display
@@ -85,11 +93,13 @@ export default function GridInput({
           // BEFORE we blur — otherwise nav fires on the current cell again
           e.stopPropagation()
           e.preventDefault()
-          const v = parse((e.target as HTMLInputElement).value)
+          const el = e.target as HTMLInputElement
+          const changed = el.value !== shown.current
+          const v = changed ? parse(el.value) : committed.current
           committed.current = v
           focused.current = false
-          ;(e.target as HTMLInputElement).value = fmt(v, allowDecimals)
-          queueMicrotask(() => onSave(v))
+          el.value = fmt(v, allowDecimals)
+          if (changed) queueMicrotask(() => onSave(v))
           // Manually move down one row using the data attributes
           const td    = (e.target as HTMLElement).closest('td[data-col]') as HTMLElement | null
           const tr    = (e.target as HTMLElement).closest('tr[data-row]') as HTMLElement | null

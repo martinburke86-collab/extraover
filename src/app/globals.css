@@ -201,3 +201,24 @@ input.no-spin[type=number] { -moz-appearance: textfield; }
   box-shadow: 0 0 0 2px #1c4ed8;
   border-color: transparent;
 }
+
+/* Inspectable figure: a number that opens its build-up */
+.fig {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  border-radius: 2px;
+}
+.fig:hover {
+  color: #1c4ed8;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.fig:focus-visible {
+  outline: 2px solid #1c4ed8;
+  outline-offset: 2px;
+}

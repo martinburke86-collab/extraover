@@ -7,6 +7,7 @@ import { navVisibleForRole, type Role } from '@/lib/roleUtils'
 import { type Terms, DEFAULT_TERMS } from '@/lib/terminology'
 import { TermsProvider } from '@/lib/termsContext'
 import { ToastProvider } from '@/components/Toast'
+import { FigureProvider } from '@/components/Figure'
 
 async function handleSignOut() {
   await fetch('/api/auth/signout', { method: 'POST' })
@@ -263,7 +264,7 @@ function SidebarContents({
         </div>
 
         <div className="text-[10px] text-slate-400 text-center pb-0.5 select-none">
-          ExtraOver v59
+          ExtraOver v61
         </div>
       </div>
     </div>
@@ -324,7 +325,7 @@ export default function LayoutClient({
 
       {/* Main content */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden lg:ml-[208px] pt-[48px] lg:pt-0">
-        <TermsProvider terms={terms}><ToastProvider>{children}</ToastProvider></TermsProvider>
+        <TermsProvider terms={terms}><ToastProvider><FigureProvider projectId={params.id}>{children}</FigureProvider></ToastProvider></TermsProvider>
       </main>
     </div>
   )
