@@ -22,6 +22,8 @@ and value, so treat every change as a production change.
 - `src/lib/db.ts` schema (`initDB`, `initPrelimsTable`) and `runMigrations()`
 - `src/lib/calculations.ts` trade summaries and dashboard KPI engine
 - `src/lib/healthCheck.ts` reconciliation checks (dashboard, pre-lock gate)
+- `src/lib/projectHealth.ts` `getProjectHealth()` gathers the facts and runs those
+  checks. The dashboard and the lock route both use it, never assemble them again
 - `src/lib/audit.ts` `writeAudit` / `auditChanges` / `auditMoney`
 - `src/lib/projects.ts` `createProject()` used by the wizard and the demo;
   `demoProject.ts` builds the worked demo (button and `npx tsx src/lib/seed.ts`).
@@ -87,7 +89,7 @@ for them, and add a health check when two sources can drift.
 ### 5. Release discipline
 Every release that goes to main:
 - Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v53`) to the next number.
+  `ExtraOver v54`) to the next number.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 

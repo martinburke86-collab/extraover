@@ -11,28 +11,28 @@ const TEMPLATES: Record<ImportType, { cols: string[]; notes: string[] }> = {
     cols: ['Name', 'Budget', 'Sort_Order', 'Code_Prefix'],
     notes: [
       'Name (or Element, Trade, Section) is the only required column',
-      'Budget is optional — can be set on the Budget page after import',
+      'Budget is optional. Set it later on the Budget page',
       'Sort_Order controls display order (lower = higher up)',
       'Mode "Add / update" keeps existing elements and updates budgets',
-      'Mode "Replace all" deletes all elements first — use with caution',
+      'Mode "Replace all" deletes every element first',
     ],
   },
   'cost-codes': {
-    cols: ['Code', 'Description', 'Trade', 'Category', 'Notes'],
+    cols: ['Code', 'Description', 'Element', 'Category', 'Notes'],
     notes: [
       'Code must be unique per project (e.g. PRE-010)',
-      'Trade must match an element name exactly',
+      'Element must match an existing element name exactly',
       'Category must be one of: Labour, Plant, Materials, Subcontractor, Indirect',
-      'If a code already exists it will be updated (upsert)',
+      'Existing codes are updated',
     ],
   },
   committed: {
     cols: ['Code', 'Supplier', 'Description', 'Status', 'Qty', 'Unit', 'Unit Rate', 'Total'],
     notes: [
-      'Code must exist in Cost Codes — upload cost codes first',
+      'Code must exist in Cost Codes. Import those first',
       'Status: Placed, Pending, Provisional, Forecast, On Hold, Cancelled',
       'Total = Qty × Unit Rate if both present, otherwise use Total column directly',
-      'Trade is auto-assigned from the cost code',
+      'Element comes from the cost code',
     ],
   },
   prelims: {
@@ -42,17 +42,17 @@ const TEMPLATES: Record<ImportType, { cols: string[]; notes: string[] }> = {
       'Util% is a number 0–100 (e.g. 50 = 50% utilisation)',
       'If Unit = Weeks: Amount = Qty × Rate × Remaining Weeks × Util%',
       'If Unit ≠ Weeks: Amount = Qty × Rate × Util%',
-      'CTD and Committed are read from the Cost to Date and Committed lines on each Code; values in those columns are ignored',
-      'Existing blank rows are kept — imported rows are appended',
+      'CTD and Committed are ignored. Enter them on their own sheets',
+      'Existing rows are kept. Imported rows are added',
     ],
   },
   forecast: {
     cols: ['Code', 'Supplier', 'Status', 'Factor', 'Qty', 'Unit', 'Rate', 'Comment'],
     notes: [
-      'Code must exist in Cost Codes — upload cost codes first',
+      'Code must exist in Cost Codes. Import those first',
       'Total = Factor × Qty × Rate (or Qty × Rate, or Rate alone)',
       'Status: Estimate, Quote, Final, Variation - Recoverable, Variation - Non Recoverable, Contingency',
-      'Trade is auto-assigned from the cost code',
+      'Element comes from the cost code',
     ],
   },
 }

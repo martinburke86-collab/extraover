@@ -18,6 +18,7 @@ export function runHealthChecks(
     gifa?: number; lockedPeriods?: number; variationCount?: number
     variationsCoded?: VariationCodedSummary[]
     prelims?: PrelimsReconciliation
+    orphanLines?: { ctd: number; committed: number; forecast: number }
     subs?: { name: string; overCertified: boolean; taxExpired: boolean; certified: number; orderValue: number }[]
   }
 ): HealthIssue[] {
@@ -32,6 +33,21 @@ export function runHealthChecks(
       title: 'Contract sum not set',
       detail: 'Without a contract sum the dashboard KPIs cannot calculate correctly.',
       href: 'settings',
+    })
+  }
+
+  const orphans = extras?.orphanLines
+  if (orphans && orphans.ctd + orphans.committed + orphans.forecast > 0) {
+    const sheets = [
+      { n: orphans.ctd,       name: 'Cost to Date' },
+      { n: orphans.committed, name: 'Committed' },
+      { n: orphans.forecast,  name: 'Forecast' },
+    ].filter(x => x.n > 0)
+    issues.push({
+      id: 'lines-without-code', severity: 'error',
+      title: 'Lines with no valid cost code',
+      detail: `${sheets.map(x => `${x.name}: ${x.n}`).join(', ')}. The cost code was deleted, so their cost is in no total.`,
+      href: 'checks',
     })
   }
 

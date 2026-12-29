@@ -148,7 +148,7 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
 
     // Row 1: title
     ws.mergeCells('B1:Q1')
-    sc(ws.getCell('B1'),`EXTRAOVER — EXECUTIVE DASHBOARD`,C.navy,true,14,C.white,'','left')
+    sc(ws.getCell('B1'),`EXTRAOVER - DASHBOARD`,C.navy,true,14,C.white,'','left')
     ws.getRow(1).height=28
 
     // Row 2: project + period
@@ -240,10 +240,10 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
 
     // Panel 3: Trade P/L
     ws.mergeCells(`N${tr}:Q${tr}`)
-    sc(ws.getCell(`N${tr}`),'TRADE PERFORMANCE',C.gold,true,10,C.black,'','center')
+    sc(ws.getCell(`N${tr}`),'ELEMENT PERFORMANCE',C.gold,true,10,C.black,'','center')
     ws.getRow(tr).height=18; tr++
 
-    ;[['N','Trade',C.navyMid,C.white],['O','EFC',C.navyMid,C.white],['P','Proj P/L',C.navyMid,C.white],['Q','P/L %',C.navyMid,C.white]].forEach(([c,h,bg,fc])=>{
+    ;[['N','Element',C.navyMid,C.white],['O','EFC',C.navyMid,C.white],['P','Proj P/L',C.navyMid,C.white],['Q','P/L %',C.navyMid,C.white]].forEach(([c,h,bg,fc])=>{
       sc(ws.getCell(`${c}${tr}`),h,bg as string,true,8,fc as string,'',c==='N'?'left':'right')
     })
     ws.getRow(tr).height=14; tr++
@@ -267,13 +267,13 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
   // 2. CVR TRADE
   // ══════════════════════════════════════════════════
   {
-    const ws=wb.addWorksheet('CVR Trade',{views:[{state:'frozen',ySplit:3}]})
+    const ws=wb.addWorksheet('CVR Table',{views:[{state:'frozen',ySplit:3}]})
     ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1}
     ;[24,18,16,14,14,14,14,14,14,14,14,16,14,12,14].forEach((w,i)=>ws.getColumn(i+1).width=w)
 
-    hdrRow(ws,1,15,`CVR TRADE BREAKDOWN — ${projName}`)
+    hdrRow(ws,1,15,`CVR TABLE - ${projName}`)
 
-    ;[['A:B','TRADE',C.navy,C.white],['C:F','VALUE',C.red,C.white],['G:I','COSTS TO DATE',C.navyMid,C.white],
+    ;[['A:B','ELEMENT',C.navy,C.white],['C:F','VALUE',C.red,C.white],['G:I','COSTS TO DATE',C.navyMid,C.white],
       ['J:L','EFC BUILD-UP',C.olive,C.black],['M:O','PROFIT / LOSS',C.gold,C.black]
     ].forEach(([cols,label,bg,fc])=>{
       const[c1,c2]=(cols as string).split(':')
@@ -282,7 +282,7 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
       ws.getRow(2).height=15
     })
 
-    ;[['A','Trade',C.navy,C.white],['B','Method',C.navy,C.white],
+    ;[['A','Element',C.navy,C.white],['B','Method',C.navy,C.white],
       ['C','Budget',C.navyMid,C.white],['D','Val Certified',C.red,C.white],['E','Vars N/A',C.red,C.white],['F','Final Value',C.red,C.white],
       ['G','Posted Cost',C.navyMid,C.white],['H','Accruals',C.navyMid,C.white],['I','Total CTD',C.navyMid,C.white],
       ['J','Committed',C.olive,C.black],['K','Uncommitted',C.olive,C.black],['L','EFC',C.olive,C.black],
@@ -327,7 +327,7 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
     const ws=wb.addWorksheet('Prelims',{views:[{state:'frozen',ySplit:4}]})
     ws.pageSetup={orientation:'landscape',fitToPage:true}
     ;[16,10,30,14,14,14,8,8,8,14,10,10,14,16,14,22].forEach((w,i)=>ws.getColumn(i+1).width=w)
-    hdrRow(ws,1,16,`PRELIMINARIES REGISTER — ${projName}`)
+    hdrRow(ws,1,16,`PRELIMINARIES - ${projName}`)
 
     ;[['A:C','ITEM',C.navy,C.white],['D:F','COSTS',C.red,C.white],
       ['G:L','RATE BUILD-UP → UNCOMMITTED',C.olive,C.black],['M:O','PROJECTED FINAL COST',C.gold,C.black],['P:P','NOTES',C.navyMid,C.white]
@@ -387,8 +387,8 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
     const ws=wb.addWorksheet('Cost to Date',{views:[{state:'frozen',ySplit:2}]})
     ws.pageSetup={orientation:'landscape',fitToPage:true}
     ;[20,12,30,16,16,16,16,14].forEach((w,i)=>ws.getColumn(i+1).width=w)
-    hdrRow(ws,1,8,`COST TO DATE — ${projName}`)
-    ;['Trade','Code','Description','Posted Cost','Accruals','Sub Recon','Total CTD','Category'].forEach((h,i)=>{
+    hdrRow(ws,1,8,`COST TO DATE - ${projName}`)
+    ;['Element','Code','Description','Posted Cost','Accruals','Sub Recon','Total CTD','Category'].forEach((h,i)=>{
       sc(ws.getCell(`${String.fromCharCode(65+i)}2`),h,C.navy,true,8,C.white,'',i>=3?'right':'left')
       ws.getRow(2).height=15
     })
@@ -397,7 +397,7 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
       if(row.trade!==curTrade){
         if(curTrade){
           ws.mergeCells(`A${r}:C${r}`)
-          sc(ws.getCell(`A${r}`),`${curTrade} — Subtotal`,C.navyLt,true,9)
+          sc(ws.getCell(`A${r}`),`${curTrade} - Subtotal`,C.navyLt,true,9)
           ;[['D',ts.p],['E',ts.a],['F',ts.s],['G',ts.t]].forEach(([c,v])=>sc(ws.getCell(`${c}${r}`),v,C.navyLt,true,9,C.black,CURR0,'right','medium'))
           ws.getRow(r).height=14; r++; ts={p:0,a:0,s:0,t:0}
         }
@@ -422,8 +422,8 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
     const ws=wb.addWorksheet('Committed',{views:[{state:'frozen',ySplit:2}]})
     ws.pageSetup={orientation:'landscape',fitToPage:true}
     ;[18,20,28,14,8,12,16,16,14].forEach((w,i)=>ws.getColumn(i+1).width=w)
-    hdrRow(ws,1,9,`COMMITTED COSTS REGISTER — ${projName}`)
-    ;['Trade','Supplier','Description','Status','Qty','Unit','Unit Rate','Total','Code'].forEach((h,i)=>{
+    hdrRow(ws,1,9,`COMMITTED - ${projName}`)
+    ;['Element','Supplier','Description','Status','Qty','Unit','Unit Rate','Total','Code'].forEach((h,i)=>{
       sc(ws.getCell(`${String.fromCharCode(65+i)}2`),h,C.navy,true,8,C.white,'',i>=4?'right':'left')
       ws.getRow(2).height=15
     })
@@ -433,7 +433,7 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
       if(row.trade!==curTrade){
         if(curTrade){
           ws.mergeCells(`A${r}:G${r}`)
-          sc(ws.getCell(`A${r}`),`${curTrade} — Subtotal`,C.navyLt,true,9)
+          sc(ws.getCell(`A${r}`),`${curTrade} - Subtotal`,C.navyLt,true,9)
           sc(ws.getCell(`H${r}`),tot,C.navyLt,true,9,C.black,CURR0,'right','medium')
           ws.getRow(r).height=14; r++; tot=0
         }
@@ -457,8 +457,8 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
     const ws=wb.addWorksheet('Forecast',{views:[{state:'frozen',ySplit:2}]})
     ws.pageSetup={orientation:'landscape',fitToPage:true}
     ;[18,20,12,16,8,8,8,16,16,20].forEach((w,i)=>ws.getColumn(i+1).width=w)
-    hdrRow(ws,1,10,`FORECAST SHEET — ${projName}`)
-    ;['Trade','Supplier','Code','Status','Factor','Qty','Unit','Rate','Total','Comment'].forEach((h,i)=>{
+    hdrRow(ws,1,10,`FORECAST - ${projName}`)
+    ;['Element','Supplier','Code','Status','Factor','Qty','Unit','Rate','Total','Comment'].forEach((h,i)=>{
       sc(ws.getCell(`${String.fromCharCode(65+i)}2`),h,i>=4?C.olive:C.navy,true,8,i>=4?C.black:C.white,'',i>=4?'right':'left')
       ws.getRow(2).height=15
     })
@@ -468,7 +468,7 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
       if(row.trade!==curTrade){
         if(curTrade){
           ws.mergeCells(`A${r}:H${r}`)
-          sc(ws.getCell(`A${r}`),`${curTrade} — Subtotal`,C.navyLt,true,9)
+          sc(ws.getCell(`A${r}`),`${curTrade} - Subtotal`,C.navyLt,true,9)
           sc(ws.getCell(`I${r}`),tot,C.navyLt,true,9,C.black,CURR0,'right','medium')
           ws.getRow(r).height=14; r++; tot=0
         }
@@ -492,7 +492,7 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
     const ws=wb.addWorksheet('Variations',{views:[{state:'frozen',ySplit:2}]})
     ws.pageSetup={orientation:'landscape',fitToPage:true}
     ;[10,32,18,14,14,16,16,16,16,24].forEach((w,i)=>ws.getColumn(i+1).width=w)
-    hdrRow(ws,1,10,`VARIATIONS REGISTER — ${projName}`)
+    hdrRow(ws,1,10,`VARIATIONS - ${projName}`)
     ;['Ref','Description','Status','Submitted','Approved','Income','Cost Estimate','Cost Actual','Margin','Notes'].forEach((h,i)=>{
       sc(ws.getCell(`${String.fromCharCode(65+i)}2`),h,i>=5?C.red:C.navy,true,8,C.white,'',i>=5?'right':'left')
       ws.getRow(2).height=15
@@ -527,7 +527,7 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
     const ws=wb.addWorksheet('S-Curve')
     ws.pageSetup={orientation:'landscape'}
     ;[14,16,16,16,16,16].forEach((w,i)=>ws.getColumn(i+1).width=w)
-    hdrRow(ws,1,6,`S-CURVE — COST PROFILE — ${projName}`)
+    hdrRow(ws,1,6,`S-CURVE - COST PROFILE - ${projName}`)
     ;['Period','Planned','Actual','Cumul Planned','Cumul Actual','Certified'].forEach((h,i)=>{
       sc(ws.getCell(`${String.fromCharCode(65+i)}2`),h,i===0?C.navy:C.navyMid,true,8,C.white,'',i===0?'left':'right')
       ws.getRow(2).height=15
@@ -548,8 +548,8 @@ export async function GET(_:Request,{params}:{params:{id:string}}) {
   {
     const ws=wb.addWorksheet('Cost Codes')
     ;[12,30,20,16,20].forEach((w,i)=>ws.getColumn(i+1).width=w)
-    hdrRow(ws,1,5,`COST CODE REGISTER — ${projName}`)
-    ;['Code','Description','Trade','Category','Notes'].forEach((h,i)=>{
+    hdrRow(ws,1,5,`COST CODES - ${projName}`)
+    ;['Code','Description','Element','Category','Notes'].forEach((h,i)=>{
       sc(ws.getCell(`${String.fromCharCode(65+i)}2`),h,C.navy,true,8,C.white)
       ws.getRow(2).height=15
     })

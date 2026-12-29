@@ -19,7 +19,7 @@ async function complianceCheck(subId: string, projectId: string) {
       error: `${sub.name}'s tax clearance expired ${sub.tax_clearance_expiry}. Update it on the register first.` }
   }
   const insWarning = sub.insurance_expiry && String(sub.insurance_expiry) < today
-    ? `${sub.name}'s insurance expired ${sub.insurance_expiry} — proceeding, but chase the renewal.` : null
+    ? `${sub.name}'s insurance expired ${sub.insurance_expiry}. Cert saved, chase the renewal.` : null
   return { ok: true as const, sub, insWarning }
 }
 

@@ -6,6 +6,7 @@ import { Plus, Pencil, Trash2, Check, X, Upload } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useGridNav } from '@/lib/tableUtils'
 import UploadModal from '@/components/UploadModal'
+import { useToast } from '@/components/Toast'
 
 type Code = { id: string; code: string; description: string; trade: string; notes: string | null }
 interface Props { codes: Code[]; projectId: string; trades: string[] }
@@ -14,6 +15,7 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
   const router = useRouter()
   const [, start] = useTransition()
   const gridNav = useGridNav()
+  const { toast } = useToast()
   const [codes, setCodes]         = useState<Code[]>(initial)
   const [search, setSearch]       = useState('')
   const [tradeFilter, setTrade]   = useState('All')
@@ -32,12 +34,21 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
 
   const uniqueTrades = ['All', ...Array.from(new Set(codes.map(c => c.trade).filter(Boolean))).sort()]
 
+  // Show the server's reason; true when the request failed
+  async function failed(res: Response, fallback: string) {
+    if (res.ok) return false
+    const d = await res.json().catch(() => ({}))
+    toast(d.error ?? fallback, 'error')
+    return true
+  }
+
   async function saveEdit(id: string) {
     setSaving(true)
-    await fetch(`/api/projects/${projectId}/cost-codes/${id}`, {
+    const res = await fetch(`/api/projects/${projectId}/cost-codes/${id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(editForm),
     })
+    if (await failed(res, 'Could not save the code')) { setSaving(false); return }
     setCodes(p => p.map(c => c.id === id ? { ...c, ...editForm } as Code : c))
     setEditingId(null); setSaving(false)
     start(() => router.refresh())
@@ -50,6 +61,7 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newForm),
     })
+    if (await failed(res, 'Could not add the code')) { setSaving(false); return }
     const { id } = await res.json()
     setCodes(p => [...p, { id, code: newForm.code!, description: newForm.description!, trade: newForm.trade||'', notes: newForm.notes||null }])
     setAdding(false)
@@ -60,7 +72,8 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
 
   async function del(id: string, code: string) {
     if (!confirm(`Delete cost code ${code}?`)) return
-    await fetch(`/api/projects/${projectId}/cost-codes/${id}`, { method: 'DELETE' })
+    const res = await fetch(`/api/projects/${projectId}/cost-codes/${id}`, { method: 'DELETE' })
+    if (await failed(res, 'Could not delete the code')) return
     setCodes(p => p.filter(c => c.id !== id))
   }
 

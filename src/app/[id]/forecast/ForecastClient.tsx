@@ -244,14 +244,14 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
               <BreakdownCell
                 projectId={projectId} parentId={l.id}
                 parentType="forecast" parentField="rate"
-                parentLabel={`${l.cc_code} — ${l.cc_desc}`}
+                parentLabel={`${l.cc_code} · ${l.cc_desc}`}
                 value={l.rate || 0} onSave={v => {}} width="w-24" />
             </td>
             <td className="px-2 py-1">
               <BreakdownCell
                 projectId={projectId} parentId={l.id}
                 parentType="forecast" parentField="total"
-                parentLabel={`${l.cc_code} — ${l.cc_desc}`}
+                parentLabel={`${l.cc_code} · ${l.cc_desc}`}
                 value={hasChildren ? totalIncChildren : l.total}
                 onSave={v => {}} width="w-24" />
             </td>

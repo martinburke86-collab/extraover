@@ -200,7 +200,7 @@ export default function PortfolioClient({ summaries, canManageUsers = false }: {
                         background: f.severity === 'error' ? '#fbeae6' : '#FEF3C7',
                         color: f.severity === 'error' ? '#a23015' : '#b6740a',
                         border: 'none', cursor: 'pointer', fontWeight: 500 }}>
-                      {f.projectName.split(' ').slice(0, 3).join(' ')} — {f.title}
+                      {f.projectName.split(' ').slice(0, 3).join(' ')}: {f.title}
                     </button>
                   ))}
                   {allFlags.length > 8 && (

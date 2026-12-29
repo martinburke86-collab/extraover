@@ -132,7 +132,7 @@ export default function ImportModal({ projectId, costCodes, onClose, onDone }: P
 PRE-010,112800,8500,0
 PRE-011,75200,8500,0
 CIV-001,185400,28000,0`}</pre>
-                <p className="text-xs text-gray-400 mt-2">Column headers are flexible — the importer detects "code", "posted", "actual", "accrual" etc. First row must be headers.</p>
+                <p className="text-xs text-gray-400 mt-2">Columns are matched by name, e.g. "code", "posted", "accrual". First row must be headers.</p>
               </div>
             </div>
           )}

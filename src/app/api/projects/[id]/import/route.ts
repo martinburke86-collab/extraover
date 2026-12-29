@@ -210,7 +210,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
         skipped++
       }
     }
-    if (ignoredCost > 0) errors.unshift(`CTD and Committed ignored on ${ignoredCost} row${ignoredCost > 1 ? 's' : ''}: prelims cost to date and committed come from the Cost to Date and Committed lines on each item's cost code`)
+    if (ignoredCost > 0) errors.unshift(`CTD and Committed ignored on ${ignoredCost} row${ignoredCost > 1 ? 's' : ''}. Enter them on their own sheets.`)
   }
 
   return NextResponse.json({

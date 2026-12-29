@@ -18,10 +18,17 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!guard.ok) return guard.res
   await initDB()
   const body = await req.json()
+  if (!body.code || !body.description) {
+    return NextResponse.json({ error: 'Enter a code and description' }, { status: 400 })
+  }
+  const dupR = await db.execute({
+    sql: `SELECT 1 FROM cost_codes WHERE project_id=? AND code=?`, args: [params.id, body.code],
+  })
+  if (dupR.rows.length) return NextResponse.json({ error: `Code ${body.code} already exists` }, { status: 409 })
   const id = cuid()
   await db.execute({
     sql: `INSERT INTO cost_codes (id, project_id, code, description, trade, category, notes) VALUES (?,?,?,?,?,?,?)`,
-    args: [id, params.id, body.code, body.description, body.trade, body.category, body.notes ?? null],
+    args: [id, params.id, body.code, body.description, body.trade ?? '', body.category ?? '', body.notes ?? null],
   })
   return NextResponse.json({ id })
 }

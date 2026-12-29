@@ -262,7 +262,7 @@ function StepBudgets({ selected, budgets, setBudget }: {
         setUploadMsg(`${matched} budgets imported`)
         setTimeout(() => setUploadMsg(''), 3000)
       } catch {
-        setUploadMsg('Could not read file — use CSV or XLSX with two columns: Element, Budget')
+        setUploadMsg('Could not read file. Use CSV or XLSX with Element, Budget columns.')
         setTimeout(() => setUploadMsg(''), 4000)
       }
     }
