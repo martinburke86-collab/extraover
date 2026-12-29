@@ -7,15 +7,16 @@ A full-stack web application for construction cost reporting — converted from 
 | Page | Description |
 |---|---|
 | **Dashboard** | Executive KPI summary — Financial Position, Claims & Cash, Trade P/L, Programme |
-| **CVR Trade** | Trade-level breakdown table — Budget → Value → CTD → EFC → P/L, inline editable |
+| **CVR Table** | Element-level breakdown table: Budget → Value → CTD → EFC → P/L, inline editable |
 | **Forecast** | Projected costs with nested parent/child line items, EFC summary bar |
 | **Cost to Date** | Line-by-line posted costs and accruals, auto-populates from Cost Code master |
 | **Committed** | Orders and subcontract register with status tracking |
 | **Value / Claims** | Application & Certificate tracker, Cash Position, Risk & Opportunity |
-| **S-Curve** | Monthly cumulative Claimed/Certified/Cost chart with editable data table |
+| **Cashflow** | Monthly cumulative Claimed/Certified/Cost chart with editable data table |
 | **Cost Codes** | Master CRUD table — the driver for all cost allocation across the system |
 | **Checks** | 10 automated data quality checks with ✔/✖/⚠ status |
-| **Settings** | Project details, contract financials, programme dates, Lock Period |
+| **Settings** | Project details, contract financials, programme dates |
+| **Period History** | Pre-lock checklist, lock period and roll forward, locked snapshots |
 
 ## Quick Start
 
@@ -45,7 +46,7 @@ The **Cost Codes** page is the master reference. Every line in Cost to Date, Com
 
 1. Finalise all data (CTD, Committed, Forecast, Value)
 2. Review the Checks page — resolve any ✖ issues
-3. Go to **Settings → Lock Period**
+3. On **Period History**, click **Lock period & roll forward**
 4. The system saves a `PeriodSnapshot` — EFC, Margin, CTD, Claimed, Cash, and per-trade P/L
 5. These become the "Previous Period" column on Dashboard and CVR Trade, enabling movement tracking
 

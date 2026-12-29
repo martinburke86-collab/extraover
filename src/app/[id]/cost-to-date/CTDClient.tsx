@@ -8,6 +8,7 @@ import { Plus, Trash2, Upload } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/Toast'
 import ImportModal from '@/components/ImportModal'
+import { useTerms } from '@/lib/termsContext'
 
 type Line = {
   id: string; cost_code_id: string; posted_cost: number; accruals: number
@@ -19,6 +20,7 @@ type VO = { id: string; ref: string; description: string }
 type AccrualSuggestion = { costCodeId: string; code: string; suppliers: string[]; certified: number; posted: number; suggested: number }
 
 export default function CTDClient({ lines, costCodes, variations, accrualSuggestions = [], projectId }: { lines: Line[]; costCodes: CC[]; variations: VO[]; accrualSuggestions?: AccrualSuggestion[]; projectId: string }) {
+  const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const { toast } = useToast()
@@ -144,17 +146,17 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Cost to Date"
+        title={terms.costToDate}
         subtitle="Posted costs & accruals by cost code"
         actions={
           <div className="flex items-center gap-2">
             <button onClick={() => setShowImport(true)}
               className="border border-[#5b626e] text-[#5b626e] px-3 py-1.5 rounded text-xs flex items-center gap-1.5 hover:bg-[#f3faf6]">
-              <Upload size={13} /> Import CSV
+              <Upload size={13} /> Import
             </button>
             <button onClick={() => setAdding(true)}
               className="bg-primary text-white px-3 py-1.5 rounded text-xs flex items-center gap-1.5 hover:bg-primary-dim font-semibold">
-              <Plus size={13} /> Add Line
+              <Plus size={13} /> Add line
             </button>
           </div>
         }
@@ -216,7 +218,7 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
               <th style={{ width: 32, textAlign: 'center' }}>#</th>
               <th style={{ width: 80, textAlign: 'left' }}>Code</th>
               <th style={{ textAlign: 'left', minWidth: 180 }}>Description</th>
-              <th style={{ width: 130, textAlign: 'left' }}>Trade</th>
+              <th style={{ width: 130, textAlign: 'left' }}>Element</th>
               <th style={{ width: 120, textAlign: 'right' }}>Posted cost</th>
               <th style={{ width: 120, textAlign: 'right' }}>Accruals</th>
               <th style={{ width: 120, textAlign: 'right' }}>Sub recon</th>
@@ -260,7 +262,7 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
 
             {filtered.length === 0 && !adding && (
               <tr><td colSpan={10} style={{ padding: '48px', textAlign: 'center', color: '#8b93a1', fontSize: 13 }}>
-                No cost lines yet. Click "Add Line" to start entering costs.
+                No cost lines yet. Click "Add line" to start entering costs.
               </td></tr>
             )}
 

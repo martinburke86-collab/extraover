@@ -112,7 +112,7 @@ export default function ValueClient({ vp, proj, projectId }: Props) {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Application & Certificate Tracker"
+        title="Value / Claims"
         subtitle={`${proj?.name ?? ''} · ${proj?.code ?? ''}`}
         actions={
           <div className="flex items-center gap-3">

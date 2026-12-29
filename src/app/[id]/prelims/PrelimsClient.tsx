@@ -10,6 +10,7 @@ import { useGridNav } from '@/lib/tableUtils'
 import BreakdownCell from '@/components/BreakdownCell'
 import CostCodeInput from '@/components/CostCodeInput'
 import GridInput from '@/components/GridInput'
+import { useTerms } from '@/lib/termsContext'
 
 interface Props {
   items: PrelimItem[]
@@ -60,6 +61,7 @@ function IntInput({ value, onSave, min, max, w = 'w-14' }: {
 }
 
 export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks, projectId, revisedStart, revisedFinish, sheetOnly: initialSheetOnly, unlisted: initialUnlisted }: Props) {
+  const terms = useTerms()
   const router      = useRouter()
   const [, start]   = useTransition()
   const [items, setItems]         = useState<PrelimItem[]>(initial)
@@ -212,7 +214,7 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Preliminaries Register"
+        title={terms.prelims}
         subtitle={`Week ${weeksElapsed} of ${totalWeeks} · ${weeksRem} weeks remaining`}
         actions={
           <div className="flex items-center gap-2">
@@ -222,16 +224,16 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
             {items.length === 0 && (
               <button onClick={loadTemplate} disabled={templateLoading}
                 className="flex items-center gap-1.5 px-3 py-1.5 border border-[#1a1d23] rounded text-xs font-semibold text-[#1a1d23] hover:bg-blue-50 disabled:opacity-50">
-                {templateLoading ? 'Loading…' : '📋 Load standard template'}
+                {templateLoading ? 'Loading…' : 'Load template'}
               </button>
             )}
             <button onClick={() => setShowUpload(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 rounded text-xs font-semibold text-slate-600 hover:bg-slate-50">
-              <Upload size={13} /> Import Excel
+              <Upload size={13} /> Import
             </button>
             <button onClick={() => setAdding(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold text-white bg-primary text-on-primary hover:bg-primary-dim px-4 py-1.5 text-xs font-bold uppercase tracking-tight transition-colors">
-              <Plus size={13} /> Add Item
+              <Plus size={13} /> Add item
             </button>
           </div>
         }

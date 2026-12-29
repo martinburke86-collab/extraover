@@ -112,7 +112,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Executive Dashboard"
+        title="Dashboard"
         subtitle={kpis.projectName
           ? kpis.projectName + ' · ' + new Date().toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })
           : new Date().toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })}
@@ -282,7 +282,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
               <div>
                 <div className="text-sm font-semibold text-on-surface">EFC trend will appear here</div>
                 <div className="text-[11px] text-on-surface-variant mt-0.5">
-                  Lock a period in Settings → Lock Period to track EFC movement.
+                  Lock a period on Period History to track EFC movement.
                 </div>
               </div>
             </div>
@@ -481,7 +481,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
           <div className="flex flex-col gap-4">
             <Panel accent="amber">
               <div className="p-4 md:p-5">
-                <SectionTitle>Trade Performance</SectionTitle>
+                <SectionTitle>Element Performance</SectionTitle>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
                   <div>
                     <h4 className="text-[9px] font-black text-tertiary uppercase tracking-widest mb-2">Profit positions</h4>

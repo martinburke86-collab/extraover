@@ -152,7 +152,7 @@ CIV-001,185400,28000,0`}</pre>
               <table className="w-full text-xs border-collapse">
                 <thead>
                   <tr>
-                    {['Code','Description','Trade','Posted Cost','Accruals','Sub Recon','Status'].map((h, i) => (
+                    {['Code','Description','Element','Posted Cost','Accruals','Sub Recon','Status'].map((h, i) => (
                       <th key={i} className={clx('px-3 py-2 text-left bg-gray-100 font-semibold text-gray-600 border-b', i >= 3 && i <= 5 ? 'text-right' : '')}>{h}</th>
                     ))}
                   </tr>

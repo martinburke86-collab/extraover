@@ -122,7 +122,7 @@ function TradeBudgets({ projectId }: { projectId: string }) {
     <table className="w-full text-sm border-collapse">
       <thead>
         <tr>
-          {['Trade', 'Budget (€)', 'Forecast Method', 'Hard Key EFC (€)', ''].map((h, i) => (
+          {['Element', 'Budget (€)', 'Forecast Method', 'Hard Key EFC (€)', ''].map((h, i) => (
             <th key={i} className="px-4 py-2 text-left text-xs font-bold text-white" style={{ background: '#5b626e' }}>{h}</th>
           ))}
         </tr>
@@ -165,7 +165,6 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
   const router = useRouter()
   const [, startTransition] = useTransition()
   const [saving,      setSaving]      = useState(false)
-  const [locking,     setLocking]     = useState(false)
   const [termsSaving, setTermsSaving] = useState(false)
   const [deleting,    setDeleting]    = useState(false)
   const [terms,       setTerms]       = useState<Terms>(() => parseTerminology(p?.terminology))
@@ -228,18 +227,6 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
     router.push('/portfolio')
   }
 
-  async function lockPeriod() {
-    if (!confirm('Lock this period and save a snapshot?')) return
-    setLocking(true)
-    await fetch(`/api/projects/${projectId}/periods/lock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    })
-    setLocking(false)
-    startTransition(() => router.refresh())
-  }
-
   function Field({ label, field, type = 'text', wide = false }: {
     label: string; field: keyof typeof form; type?: string; wide?: boolean
   }) {
@@ -274,14 +261,10 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Project Settings"
+        title="Settings"
         subtitle="Values here feed every sheet"
         actions={
           <div className="flex items-center gap-2">
-            <button onClick={lockPeriod} disabled={locking}
-              className="border border-[#b6740a] text-[#7F4500] px-4 py-2 rounded text-sm flex items-center gap-1.5 hover:bg-[#FFF2CC] disabled:opacity-50">
-              <Lock size={14} /> {locking ? 'Locking…' : 'Lock Period'}
-            </button>
             <button onClick={save} disabled={saving}
               className="bg-primary text-white px-4 py-2 rounded text-sm flex items-center gap-1.5 hover:bg-[#1A3A7A] disabled:opacity-50">
               <Save size={14} /> {saving ? 'Saving…' : 'Save Changes'}
@@ -374,9 +357,9 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
 
           {/* Trades */}
           <div className="bg-white rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden">
-            <div className="bg-[#1A3A7A] px-5 py-3 text-white font-bold text-sm">TRADES / ELEMENTS</div>
+            <div className="bg-[#1A3A7A] px-5 py-3 text-white font-bold text-sm">ELEMENTS</div>
             <div className="p-5">
-              <p className="text-xs text-on-surface-variant mb-3">Names must match the trade on each cost code exactly.</p>
+              <p className="text-xs text-on-surface-variant mb-3">Names must match the element on each cost code exactly.</p>
               <div className="space-y-2">
                 {trades.map(t => (
                   <div key={t.id} className="flex items-center gap-3 bg-surface-container-low rounded-lg px-3 py-2">
@@ -386,15 +369,15 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-on-surface-variant mt-3">To modify trade names, edit via Cost Codes page. Set budgets below.</p>
+              <p className="text-xs text-on-surface-variant mt-3">Rename elements on the Cost Codes page. Set budgets below.</p>
             </div>
           </div>
 
           {/* Trade Budgets */}
           <div className="bg-white rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden">
-            <div className="px-5 py-3 font-bold text-sm bg-tertiary-container text-on-tertiary-container px-5 py-3 font-black text-xs uppercase tracking-widest">TRADE BUDGETS &amp; FORECAST METHOD</div>
+            <div className="px-5 py-3 font-bold text-sm bg-tertiary-container text-on-tertiary-container px-5 py-3 font-black text-xs uppercase tracking-widest">ELEMENT BUDGETS &amp; FORECAST METHOD</div>
             <div className="p-5">
-              <p className="text-xs text-on-surface-variant mb-3">Budgets drive the <strong>Budget Remaining</strong> EFC on CVR Trade.</p>
+              <p className="text-xs text-on-surface-variant mb-3">Budgets drive the <strong>Budget Remaining</strong> EFC on the CVR Table.</p>
               <TradeBudgets projectId={projectId} />
             </div>
           </div>
@@ -459,7 +442,7 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
               <li>Update Cost to Date, Committed and Forecast with final month figures</li>
               <li>Update the Value sheet with latest application and certificate amounts</li>
               <li>Resolve all ✖ issues on the Dashboard and Checks page</li>
-              <li>Click <strong>Lock Period</strong> above to snapshot P/L, EFC and KPIs</li>
+              <li>On <a href={`/${projectId}/periods`} className="underline">Period History</a>, click <strong>Lock period &amp; roll forward</strong></li>
               <li>Movement columns then compare against that snapshot</li>
             </ol>
           </div>

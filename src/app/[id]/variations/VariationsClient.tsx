@@ -9,6 +9,7 @@ import GridInput from '@/components/GridInput'
 import ViewerBanner from '@/components/ViewerBanner'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Role } from '@/lib/roleUtils'
+import { useTerms } from '@/lib/termsContext'
 
 type Variation = {
   id: string; ref: string; description: string; status: string
@@ -49,6 +50,7 @@ function StatusBadge({ status }: { status: string }) {
 export default function VariationsClient({ variations: initial, projectId, role = 'editor' }: {
   variations: Variation[]; projectId: string; role?: Role
 }) {
+  const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const gridNav = useGridNav()
@@ -157,13 +159,13 @@ export default function VariationsClient({ variations: initial, projectId, role 
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Variations Register"
+        title={terms.variations}
         subtitle="Status, income, cost and recovery for each variation"
         actions={
           role !== 'viewer' ? (
             <button onClick={() => { setAdding(true); setNewRow({ status: 'Instructed', pct_complete: 0 }) }}
               className="flex items-center gap-1.5 px-4 py-2 rounded text-sm font-semibold text-white bg-primary hover:bg-primary-dim">
-              <Plus size={14} /> Add Variation
+              <Plus size={14} /> Add variation
             </button>
           ) : null
         }
@@ -298,7 +300,7 @@ export default function VariationsClient({ variations: initial, projectId, role 
 
             {filtered.length === 0 && !adding && (
               <tr><td colSpan={16} style={{ padding: '48px', textAlign: 'center', color: '#8b93a1', fontSize: 13 }}>
-                No variations{statusFilter !== 'All' ? ` with status "${statusFilter}"` : ''}. Click Add Variation to get started.
+                No variations{statusFilter !== 'All' ? ` with status "${statusFilter}"` : ''}. Click Add variation to get started.
               </td></tr>
             )}
 

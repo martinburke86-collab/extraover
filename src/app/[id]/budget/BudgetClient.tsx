@@ -147,18 +147,18 @@ export default function BudgetClient({
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Budget Formation"
+        title="Budget"
         subtitle="Set element budgets · Compare against EFC"
         actions={
           role !== 'viewer' ? (
             <div className="flex items-center gap-2">
               <button onClick={() => setShowUpload(p => !p)}
                 className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 rounded text-xs font-semibold text-slate-600 hover:bg-slate-50">
-                <Upload size={13} /> Import CSV / XLSX
+                <Upload size={13} /> Import
               </button>
               <button onClick={() => setAdding(true)}
                 className="flex items-center gap-1.5 px-4 py-1.5 rounded text-xs font-semibold text-white bg-[#1a1d23] hover:bg-[#253f6a]">
-                <Plus size={13} /> Add Element
+                <Plus size={13} /> Add element
               </button>
             </div>
           ) : null
@@ -227,7 +227,7 @@ export default function BudgetClient({
           <thead>
             <tr>
               <th style={{ width: 32, textAlign: 'center' }}>#</th>
-              <th style={{ minWidth: 200, textAlign: 'left' }}>Element / Trade</th>
+              <th style={{ minWidth: 200, textAlign: 'left' }}>Element</th>
               <th style={{ width: 130, textAlign: 'right' }}>Budget (€)</th>
               <th style={{ width: 130, textAlign: 'right' }}>EFC</th>
               <th style={{ width: 130, textAlign: 'right' }}>Cost to Date</th>

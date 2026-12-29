@@ -86,7 +86,7 @@ function ByElement({ lines }: { lines: Line[] }) {
       <thead className="sticky top-0 z-10">
         <tr>
           {[
-            ['Element / Trade', 'left', 'w-[28%]'],
+            ['Element', 'left', 'w-[28%]'],
             ['Cost codes',      'right','w-16'],
             ['CTD',             'right','w-[15%]'],
             ['Committed',       'right','w-[15%]'],
@@ -182,7 +182,7 @@ function ByCostCode({ lines }: { lines: Line[] }) {
             {[
               ['Code',        'left', 'w-24'],
               ['Description', 'left', 'w-[22%]'],
-              ['Trade',       'left', 'w-[14%]'],
+              ['Element',     'left', 'w-[14%]'],
               ['Category',    'left', 'w-[11%]'],
               ['CTD',         'right','w-[12%]'],
               ['Committed',   'right','w-[12%]'],

@@ -41,7 +41,7 @@ export function runHealthChecks(
     issues.push({
       id: 'significant-loss', severity: 'error',
       title: `Forecast loss of €${Math.round(lossAmt).toLocaleString('en-IE')} (${lossPct}%)`,
-      detail: 'EFC significantly exceeds adjusted contract sum. Review trade forecasts and variations.',
+      detail: 'EFC significantly exceeds adjusted contract sum. Review element forecasts and variations.',
       href: 'trade',
     })
   }

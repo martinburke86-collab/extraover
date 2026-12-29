@@ -123,7 +123,7 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Subcontractor Register"
+        title="Subcontractors"
         subtitle="Accounts · payment certs · retention & RCT · compliance"
         actions={
           <div className="flex items-center gap-2">
@@ -131,13 +131,13 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
               <button onClick={importAll}
                 className="text-xs font-semibold px-3 py-2"
                 style={{ background: '#fff', color: '#1a45c0', border: '1px solid #d6e0ff', borderRadius: 9 }}>
-                + Add {unregistered.length} from Committed
+                Add {unregistered.length} from Committed
               </button>
             )}
             <button onClick={() => setAdding(a => !a)}
               className="text-xs font-semibold px-3 py-2 text-white"
               style={{ background: '#1c4ed8', borderRadius: 9 }}>
-              + Add subcontractor
+              Add subcontractor
             </button>
           </div>
         }

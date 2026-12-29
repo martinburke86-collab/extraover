@@ -700,7 +700,7 @@ export default function SCurveClient({
 
             {/* Monthly cost bars + cumulative lines */}
             <div style={{ background: '#fff', border: '0.5px solid #e7e9ee', borderRadius: 10, padding: '16px 16px 8px' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 12 }}>Monthly cost forecast by trade · cumulative cost & income</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 12 }}>Monthly cost forecast by element · cumulative cost & income</div>
               <div style={{ height: 360 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={stackedData} margin={{ top: 8, right: 20, bottom: 20, left: 56 }}
@@ -749,7 +749,7 @@ export default function SCurveClient({
 
             {/* Per-trade spend profile (S-curve preview) */}
             <div style={{ background: '#fff', border: '0.5px solid #e7e9ee', borderRadius: 10, padding: '16px 16px 8px' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 12 }}>Cumulative spend profile by trade</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 12 }}>Cumulative spend profile by element</div>
               <div style={{ height: 300 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={(() => {
@@ -783,7 +783,7 @@ export default function SCurveClient({
                 </ResponsiveContainer>
               </div>
               <p style={{ fontSize: 10, color: '#8b93a1', marginTop: 8 }}>
-                Set each trade's curve shape on the Forecast Grid tab.
+                Set each element's curve shape on the Forecast Grid tab.
               </p>
             </div>
 

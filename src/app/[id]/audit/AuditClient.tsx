@@ -92,7 +92,7 @@ export default function AuditClient({ entries, projectId }: { entries: Entry[]; 
           <div className="flex flex-col items-center justify-center h-64 text-on-surface-variant gap-3">
             <span className="material-symbols-outlined text-4xl opacity-30">history</span>
             <p className="text-sm">No audit entries yet.</p>
-            <p className="text-xs opacity-60">Changes to CTD, Committed, Forecast, Trades, Settings and Variations are logged here.</p>
+            <p className="text-xs opacity-60">Changes to CTD, Committed, Forecast, Elements, Settings and Variations are logged here.</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex items-center justify-center h-32 text-on-surface-variant text-sm">
