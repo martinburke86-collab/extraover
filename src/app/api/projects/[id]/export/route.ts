@@ -6,6 +6,7 @@ import { getDashboardKPIs, getTradeSummaries, getPrelimItems } from '@/lib/calcu
 import ExcelJS from 'exceljs'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { marginRag, MARGIN_RAG } from '@/lib/utils'
+import { isCancelled } from '@/lib/committed'
 
 const C = {
   navy:'FF1e3a5f', navyMid:'FF2d4f7a', navyLt:'FFdae2fd',
@@ -446,14 +447,15 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
         curTrade=row.trade as string
         tradeGroupRow(ws,r,9,row.trade as string); r++
       }
-      const t=Number(row.total)||0; tot+=t
+      // Cancelled orders are listed but left out of the totals (src/lib/committed.ts)
+      const t=Number(row.total)||0; if(!isCancelled(row.status)) tot+=t
       ;[row.trade,row.supplier,row.cc_desc,row.status,row.qty,row.unit,row.unit_rate,t,row.code].forEach((v,i)=>{
         sc(ws.getCell(`${String.fromCharCode(65+i)}${r}`),v??'',i===3?(sBg[row.status as string]||C.white):i===7?C.input:C.white,
           false,9,C.black,i===6||i===7?CURR0:undefined,i>=4?'right':'left')
       })
       ws.getRow(r).height=14; r++
     }
-    grandTotalRow(ws,r,'G',[['H',committedRows.reduce((s,r)=>s+(Number(r.total)||0),0)]])
+    grandTotalRow(ws,r,'G',[['H',committedRows.reduce((s,r)=>s+(isCancelled(r.status)?0:Number(r.total)||0),0)]])
   }
 
   // ══════════════════════════════════════════════════

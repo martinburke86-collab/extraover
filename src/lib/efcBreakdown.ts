@@ -3,6 +3,7 @@
 // Uncommitted is never worked out here, so the page total is the dashboard EFC.
 import { db } from './db'
 import { getTradeSummaries, type TradeSummary } from './calculations'
+import { liveOrders } from './committed'
 
 export interface BreakdownLine {
   cost_code_id: string; code: string; description: string
@@ -41,7 +42,7 @@ export async function getEfcBreakdown(projectId: string): Promise<EfcBreakdown> 
         ) ctd ON ctd.cost_code_id = cc.id
         LEFT JOIN (
           SELECT cost_code_id, SUM(total) AS total
-          FROM   committed_lines WHERE project_id = ? GROUP BY cost_code_id
+          FROM   committed_lines WHERE project_id = ? AND ${liveOrders()} GROUP BY cost_code_id
         ) com ON com.cost_code_id = cc.id
         WHERE cc.project_id = ?
         ORDER BY t.sort_order, cc.code

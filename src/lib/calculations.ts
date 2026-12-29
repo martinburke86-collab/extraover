@@ -2,6 +2,7 @@ import { db } from './db'
 import { calcPrelimAmount, prelimsProgramme, programmeDrift, lumpLooksTwice, asLumpBasis } from './prelimCalc'
 import type { LumpBasis, PrelimsProgramme, ProgrammeDrift } from './prelimCalc'
 import { approvedValue, claimedValue, expectedRecovery } from './variationValue'
+import { liveOrders } from './committed'
 export { calcPrelimAmount } from './prelimCalc'
 
 export interface PrelimItem {
@@ -105,7 +106,7 @@ async function getCodeTotals(projectId: string): Promise<Record<string, CodeTota
             COALESCE((SELECT SUM(COALESCE(cl.posted_cost,0) + COALESCE(cl.accruals,0) + COALESCE(cl.sub_recon,0))
                       FROM cost_lines cl WHERE cl.cost_code_id=cc.id AND cl.project_id=cc.project_id), 0) as ctd,
             COALESCE((SELECT SUM(c.total)
-                      FROM committed_lines c WHERE c.cost_code_id=cc.id AND c.project_id=cc.project_id), 0) as committed
+                      FROM committed_lines c WHERE c.cost_code_id=cc.id AND c.project_id=cc.project_id AND ${liveOrders('c')}), 0) as committed
           FROM cost_codes cc WHERE cc.project_id=?`,
     args: [projectId],
   })
@@ -273,7 +274,7 @@ export async function getTradeSummaries(projectId: string): Promise<TradeSummary
     sql: `SELECT cc.trade, SUM(c.total) as committed
           FROM committed_lines c
           JOIN cost_codes cc ON c.cost_code_id=cc.id
-          WHERE c.project_id=? GROUP BY cc.trade`,
+          WHERE c.project_id=? AND ${liveOrders('c')} GROUP BY cc.trade`,
     args: [projectId],
   })
 
@@ -461,7 +462,7 @@ export async function getVariationCodedSummaries(projectId: string): Promise<Var
     }),
     db.execute({
       sql: `SELECT variation_id, SUM(total) as amt
-            FROM committed_lines WHERE project_id=? AND variation_id IS NOT NULL GROUP BY variation_id`,
+            FROM committed_lines WHERE project_id=? AND variation_id IS NOT NULL AND ${liveOrders()} GROUP BY variation_id`,
       args: [projectId],
     }),
     db.execute({

@@ -18,6 +18,7 @@ type Line = {
 }
 type CC = { code: string; description: string; trade: string; category: string }
 type VO = { id: string; ref: string; description: string }
+import { isCancelled } from '@/lib/committed'
 const STATUSES = ['Placed','Pending','Provisional','Forecast','On Hold','Cancelled']
 
 const STATUS_CFG: Record<string, { bg: string; text: string }> = {
@@ -91,7 +92,8 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const { grandTotal, placedTotal } = useMemo(() => ({
-    grandTotal:  lines.reduce((s, l) => s + (getVal(l.id, 'total') ?? l.total), 0),
+    // Cancelled orders stay listed but count for nothing (src/lib/committed.ts)
+    grandTotal:  lines.filter(l => !isCancelled(getVal(l.id, 'status') ?? l.status)).reduce((s, l) => s + (getVal(l.id, 'total') ?? l.total), 0),
     placedTotal: lines.filter(l => (getVal(l.id, 'status') ?? l.status) === 'Placed').reduce((s, l) => s + (getVal(l.id, 'total') ?? l.total), 0),
   }), [tick, lines]) // eslint-disable-line
 
@@ -300,7 +302,8 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
                     />
                   </td>
                   <td data-col={4}><GridInput value={Number(rate) || 0} onSave={v => saveCell(l.id, 'unit_rate', v)} /></td>
-                  <td><div className="ss-cell-total">{total ? fmt(total) : '—'}</div></td>
+                  <td><div className="ss-cell-total" title={isCancelled(status) ? 'Cancelled, not counted' : undefined}
+                    style={isCancelled(status) ? { textDecoration: 'line-through', color: '#8b93a1', fontWeight: 400 } : undefined}>{total ? fmt(total) : '-'}</div></td>
                   <td style={{ padding: '2px 4px' }}>
                     {(() => { const vo = String(getVal(l.id, 'variation_id') ?? l.variation_id ?? ''); return (
                       <select value={vo} onChange={e => saveCell(l.id, 'variation_id', e.target.value)}
@@ -328,6 +331,7 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
                 <td colSpan={9} style={{ textAlign: 'left' }}>TOTAL ({filtered.length} lines)</td>
                 <td style={{ textAlign: 'right' }}>
                   {fmt(filtered.reduce((s, l) => {
+                    if (isCancelled(getVal(l.id, 'status') ?? l.status)) return s
                     const qty  = getVal(l.id, 'quantity')  ?? l.quantity
                     const rate = getVal(l.id, 'unit_rate') ?? l.unit_rate
                     return s + (qty && rate ? qty * rate : (getVal(l.id, 'total') ?? l.total))

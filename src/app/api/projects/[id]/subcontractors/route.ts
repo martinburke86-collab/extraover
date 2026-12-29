@@ -3,6 +3,7 @@ import { db, initDB, cuid } from '@/lib/db'
 import { getSession } from '@/lib/getSession'
 import { auditChanges } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { liveOrders } from '@/lib/committed'
 
 // GET — subcontractor accounts with aggregates, plus unregistered suppliers
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
@@ -22,7 +23,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
     }),
     db.execute({
       sql: `SELECT supplier, SUM(total) as order_value FROM committed_lines
-            WHERE project_id=? AND supplier IS NOT NULL AND supplier != ''
+            WHERE project_id=? AND supplier IS NOT NULL AND supplier != '' AND ${liveOrders()}
             GROUP BY supplier`,
       args: [params.id],
     }),
@@ -84,7 +85,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
     // Snapshot the current committed sum as the standing order value at import time
     const sumsR = await db.execute({
       sql: `SELECT supplier, SUM(total) as v FROM committed_lines
-            WHERE project_id=? GROUP BY supplier`,
+            WHERE project_id=? AND ${liveOrders()} GROUP BY supplier`,
       args: [params.id],
     })
     const sums = Object.fromEntries((sumsR.rows as any[]).map(r => [String(r.supplier), Number(r.v) || 0]))
