@@ -1,6 +1,6 @@
 // One place that gathers everything runHealthChecks needs, so the dashboard,
 // its API and the period lock gate always judge a project on the same facts.
-import { db } from './db'
+import { db, getMigrationFailures } from './db'
 import { getDashboardKPIs, getTradeSummaries, getVariationCodedSummaries, getPrelimsReconciliation } from './calculations'
 import { runHealthChecks } from './healthCheck'
 import { codesOffElement } from './elements'
@@ -57,6 +57,7 @@ export async function getProjectHealth(projectId: string) {
     lockedPeriods, variationCount, variationsCoded, prelims, subs,
     orphanLines: { ctd, committed, forecast },
     codesOffElement: adrift,
+    migrationFailures: getMigrationFailures(),
   })
 
   return { kpis, trades, healthIssues }

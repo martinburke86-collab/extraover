@@ -8,7 +8,7 @@
     "start": "next start",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "node --test tests/smoke.test.mjs"
+    "test": "node --test tests/smoke.test.mjs tests/migrations.test.mjs"
   },
   "dependencies": {
     "@libsql/client": "^0.17.2",
