@@ -166,6 +166,22 @@ test('EFC = Cost to Date + Committed + Uncommitted, to the euro', async () => {
   assert.equal(kpis.efc, 160000); assert.equal(kpis.actualsTotal, 80000); assert.equal(kpis.forecastMargin, 40000)
 })
 
+test('EFC Breakdown totals the dashboard EFC, to the euro', async () => {
+  // The demo has elements on the budget remaining, forecast sheet and prelims methods
+  for (const id of [hand, demo]) {
+    const { kpis, trades } = await dash(id)
+    const r = await owner.get(`/api/projects/${id}/efc-breakdown`); assert.equal(r.status, 200, r.text)
+    const { lines, elements, efc } = r.json
+    assert.equal(Math.round(efc), Math.round(kpis.efc))
+    assert.equal(Math.round(sum(lines, l => l.ctd + l.committed) + sum(elements, e => e.uncommitted)), Math.round(kpis.efc))
+    for (const e of elements) {
+      const t = trades.find(t => t.trade === e.trade), own = lines.filter(l => l.trade === e.trade)
+      assert.deepEqual([sum(own, l => l.ctd), sum(own, l => l.committed), e.uncommitted, e.efc],
+        [t.totalCTD, t.committed, t.uncommitted, t.efc], e.trade)
+    }
+  }
+})
+
 test('invoicing an order moves cost without changing EFC', async () => {
   // Roof is over budget, so its EFC is cost plus committed: counting the
   // invoiced 10,000 twice would show here. Frame has headroom and would hide it

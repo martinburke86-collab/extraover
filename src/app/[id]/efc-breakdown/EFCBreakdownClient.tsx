@@ -3,17 +3,28 @@ import { useState, useMemo } from 'react'
 import { fmt, clx, CATEGORIES, CATEGORY_COLOURS } from '@/lib/utils'
 import { PageHeader, Badge } from '@/components/ui'
 
+import type { BreakdownLine, BreakdownElement } from '@/lib/efcBreakdown'
+
+// A cost code, or the Uncommitted of one element. Uncommitted exists per
+// element only, so it has a row of its own and no cost type.
 type Line = {
   cost_code_id: string
   code: string
   description: string
   trade: string
   category: string
-  tradeSort: number
   ctd: number
   committed: number
-  forecast: number
+  uncommitted: number
   efc: number
+  isCode: boolean
+}
+
+const METHOD_LABELS: Record<BreakdownElement['method'], string> = {
+  budget_remaining: 'Budget remaining',
+  forecast_sheet:   'Forecast sheet',
+  hard_key:         'Hard key',
+  prelims:          'Prelims sheet',
 }
 
 type View = 'element' | 'costcode' | 'type'
@@ -24,13 +35,16 @@ const VIEW_LABELS: Record<View, string> = {
   type:     'By type',
 }
 
-// Colour helpers for CTD/committed/forecast/EFC columns
+// Colour helpers for CTD/committed/uncommitted/EFC columns
 const COL = {
   ctd:       'text-[#5b626e] font-medium',
   committed: 'text-[#856c0b] font-medium',
-  forecast:  'text-on-surface-variant',
+  uncommitted: 'text-on-surface-variant',
   efc:       'text-on-surface font-semibold',
 }
+
+// Uncommitted is held per element, so By type shows it on one row
+const UNCOMMITTED = 'Uncommitted, by element'
 
 const TYPE_COLOURS: Record<string, string> = {
   Labour:        'bg-blue-50 text-blue-800',
@@ -39,6 +53,8 @@ const TYPE_COLOURS: Record<string, string> = {
   Indirect:      'bg-gray-100 text-gray-700',
   Unassigned:    'bg-red-50 text-red-700',
 }
+
+const codeCount = (rows: Line[]) => rows.filter(l => l.isCode).length
 
 function Money({ v, cls }: { v: number; cls?: string }) {
   return (
@@ -62,24 +78,16 @@ function VarBadge({ budget, efc }: { budget: number; efc: number }) {
 }
 
 // ─── By Element (trade) ──────────────────────────────────────────────────────
-function ByElement({ lines }: { lines: Line[] }) {
-  const groups = useMemo(() => {
-    const m: Record<string, { ctd: number; committed: number; forecast: number; efc: number; count: number; sort: number }> = {}
-    lines.forEach(l => {
-      if (!m[l.trade]) m[l.trade] = { ctd: 0, committed: 0, forecast: 0, efc: 0, count: 0, sort: l.tradeSort }
-      m[l.trade].ctd       += l.ctd
-      m[l.trade].committed += l.committed
-      m[l.trade].forecast  += l.forecast
-      m[l.trade].efc       += l.efc
-      m[l.trade].count     += 1
-    })
-    return Object.entries(m).sort((a, b) => a[1].sort - b[1].sort)
-  }, [lines])
+function ByElement({ lines, elements }: { lines: Line[]; elements: BreakdownElement[] }) {
+  const groups = useMemo(() => elements.map(e => [e.trade, {
+    ctd: e.ctd, committed: e.committed, uncommitted: e.uncommitted, efc: e.efc, method: e.method,
+    count: lines.filter(l => l.isCode && l.trade === e.trade).length,
+  }] as const), [lines, elements])
 
   const totals = useMemo(() => groups.reduce((s, [, v]) => ({
     ctd: s.ctd + v.ctd, committed: s.committed + v.committed,
-    forecast: s.forecast + v.forecast, efc: s.efc + v.efc,
-  }), { ctd: 0, committed: 0, forecast: 0, efc: 0 }), [groups])
+    uncommitted: s.uncommitted + v.uncommitted, efc: s.efc + v.efc, count: s.count + v.count,
+  }), { ctd: 0, committed: 0, uncommitted: 0, efc: 0, count: 0 }), [groups])
 
   return (
     <table className="w-full text-sm border-collapse">
@@ -90,7 +98,7 @@ function ByElement({ lines }: { lines: Line[] }) {
             ['Cost codes',      'right','w-16'],
             ['CTD',             'right','w-[15%]'],
             ['Committed',       'right','w-[15%]'],
-            ['Forecast to complete','right','w-[15%]'],
+            ['Uncommitted',     'right','w-[15%]'],
             ['EFC',             'right','w-[15%]'],
             ['% of total',      'right','w-[12%]'],
           ].map(([h, align, w]) => (
@@ -101,11 +109,14 @@ function ByElement({ lines }: { lines: Line[] }) {
       <tbody>
         {groups.map(([trade, v], idx) => (
           <tr key={trade} className={clx('border-b border-outline-variant/10 hover:bg-blue-50/20 transition-colors', idx % 2 === 0 ? 'bg-white' : 'bg-surface-container-low/30')}>
-            <td className="px-4 py-2.5 font-semibold text-on-surface">{trade}</td>
+            <td className="px-4 py-2.5 font-semibold text-on-surface">
+              {trade}
+              <span className="block font-mono text-[10px] font-normal uppercase tracking-wide text-on-surface-variant">{METHOD_LABELS[v.method]}</span>
+            </td>
             <td className="px-4 py-2.5 text-right text-xs text-on-surface-variant">{v.count}</td>
             <td className="px-4 py-2.5 text-right"><Money v={v.ctd} cls={COL.ctd} /></td>
             <td className="px-4 py-2.5 text-right"><Money v={v.committed} cls={COL.committed} /></td>
-            <td className="px-4 py-2.5 text-right"><Money v={v.forecast} cls={COL.forecast} /></td>
+            <td className="px-4 py-2.5 text-right"><Money v={v.uncommitted} cls={COL.uncommitted} /></td>
             <td className="px-4 py-2.5 text-right"><Money v={v.efc} cls={COL.efc} /></td>
             <td className="px-4 py-2.5 text-right">
               <div className="flex flex-col items-end gap-1">
@@ -121,10 +132,10 @@ function ByElement({ lines }: { lines: Line[] }) {
         ))}
         <tr className="bg-[#5b626e]/5 border-t-2 border-[#5b626e]/30">
           <td className="px-4 py-2.5 font-bold text-on-surface text-sm">Total</td>
-          <td className="px-4 py-2.5 text-right text-xs text-on-surface-variant">{lines.length}</td>
+          <td className="px-4 py-2.5 text-right text-xs text-on-surface-variant">{totals.count}</td>
           <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.ctd} cls={COL.ctd} /></td>
           <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.committed} cls={COL.committed} /></td>
-          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.forecast} cls={COL.forecast} /></td>
+          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.uncommitted} cls={COL.uncommitted} /></td>
           <td className="px-4 py-2.5 text-right font-bold text-sm text-on-surface"><Money v={totals.efc} /></td>
           <td className="px-4 py-2.5 text-right text-xs font-bold text-on-surface-variant">100%</td>
         </tr>
@@ -140,7 +151,7 @@ function ByCostCode({ lines }: { lines: Line[] }) {
   const [catFilter, setCatFilter]     = useState('All')
 
   const trades = useMemo(() => ['All', ...Array.from(new Set(lines.map(l => l.trade))).sort()], [lines])
-  const cats   = useMemo(() => ['All', ...Array.from(new Set(lines.map(l => l.category))).sort()], [lines])
+  const cats   = useMemo(() => ['All', ...Array.from(new Set(lines.filter(l => l.isCode).map(l => l.category))).sort()], [lines])
 
   const filtered = useMemo(() => lines.filter(l => {
     if (tradeFilter !== 'All' && l.trade !== tradeFilter) return false
@@ -154,8 +165,8 @@ function ByCostCode({ lines }: { lines: Line[] }) {
 
   const totals = useMemo(() => filtered.reduce((s, l) => ({
     ctd: s.ctd + l.ctd, committed: s.committed + l.committed,
-    forecast: s.forecast + l.forecast, efc: s.efc + l.efc,
-  }), { ctd: 0, committed: 0, forecast: 0, efc: 0 }), [filtered])
+    uncommitted: s.uncommitted + l.uncommitted, efc: s.efc + l.efc,
+  }), { ctd: 0, committed: 0, uncommitted: 0, efc: 0 }), [filtered])
 
   const grandEfc = useMemo(() => lines.reduce((s, l) => s + l.efc, 0), [lines])
 
@@ -173,7 +184,7 @@ function ByCostCode({ lines }: { lines: Line[] }) {
           className="border rounded px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[#5b626e]">
           {cats.map(c => <option key={c}>{c}</option>)}
         </select>
-        <span className="text-xs text-on-surface-variant ml-auto">{filtered.length} of {lines.length} codes</span>
+        <span className="text-xs text-on-surface-variant ml-auto">{codeCount(filtered)} of {codeCount(lines)} codes</span>
       </div>
 
       <table className="w-full text-sm border-collapse">
@@ -186,7 +197,7 @@ function ByCostCode({ lines }: { lines: Line[] }) {
               ['Category',    'left', 'w-[11%]'],
               ['CTD',         'right','w-[12%]'],
               ['Committed',   'right','w-[12%]'],
-              ['Forecast',    'right','w-[12%]'],
+              ['Uncommitted', 'right','w-[12%]'],
               ['EFC',         'right','w-[12%]'],
               ['% of total',  'right','w-[9%]'],
             ].map(([h, align, w]) => (
@@ -201,13 +212,15 @@ function ByCostCode({ lines }: { lines: Line[] }) {
               <td className="px-3 py-2 text-on-surface max-w-0"><span className="block truncate">{l.description}</span></td>
               <td className="px-3 py-2 text-xs text-on-surface-variant">{l.trade}</td>
               <td className="px-3 py-2">
-                <span className={clx('px-1.5 py-0.5 rounded text-[10px] font-medium', TYPE_COLOURS[l.category] || 'bg-gray-100 text-gray-600')}>
-                  {l.category}
-                </span>
+                {l.isCode && (
+                  <span className={clx('px-1.5 py-0.5 rounded text-[10px] font-medium', TYPE_COLOURS[l.category] || 'bg-gray-100 text-gray-600')}>
+                    {l.category}
+                  </span>
+                )}
               </td>
               <td className="px-3 py-2 text-right text-xs"><Money v={l.ctd} cls={COL.ctd} /></td>
               <td className="px-3 py-2 text-right text-xs"><Money v={l.committed} cls={COL.committed} /></td>
-              <td className="px-3 py-2 text-right text-xs"><Money v={l.forecast} cls={COL.forecast} /></td>
+              <td className="px-3 py-2 text-right text-xs"><Money v={l.uncommitted} cls={COL.uncommitted} /></td>
               <td className="px-3 py-2 text-right text-xs"><Money v={l.efc} cls={COL.efc} /></td>
               <td className="px-3 py-2 text-right">
                 <div className="flex flex-col items-end gap-1">
@@ -226,10 +239,10 @@ function ByCostCode({ lines }: { lines: Line[] }) {
           )}
           {filtered.length > 0 && (
             <tr className="bg-[#5b626e]/5 border-t-2 border-[#5b626e]/30">
-              <td colSpan={4} className="px-3 py-2.5 font-bold text-on-surface text-sm">Total ({filtered.length} codes)</td>
+              <td colSpan={4} className="px-3 py-2.5 font-bold text-on-surface text-sm">Total ({codeCount(filtered)} codes)</td>
               <td className="px-3 py-2.5 text-right font-bold text-sm"><Money v={totals.ctd} cls={COL.ctd} /></td>
               <td className="px-3 py-2.5 text-right font-bold text-sm"><Money v={totals.committed} cls={COL.committed} /></td>
-              <td className="px-3 py-2.5 text-right font-bold text-sm"><Money v={totals.forecast} cls={COL.forecast} /></td>
+              <td className="px-3 py-2.5 text-right font-bold text-sm"><Money v={totals.uncommitted} cls={COL.uncommitted} /></td>
               <td className="px-3 py-2.5 text-right font-bold text-sm text-on-surface">{fmt(totals.efc)}</td>
               <td className="px-3 py-2.5 text-right text-xs font-bold text-on-surface-variant">
                 {grandEfc ? ((totals.efc / grandEfc) * 100).toFixed(1) : '100'}%
@@ -246,28 +259,28 @@ function ByCostCode({ lines }: { lines: Line[] }) {
 function ByType({ lines }: { lines: Line[] }) {
 
   const groups = useMemo(() => {
-    const m: Record<string, { ctd: number; committed: number; forecast: number; efc: number; count: number }> = {}
+    const m: Record<string, { ctd: number; committed: number; uncommitted: number; efc: number; count: number }> = {}
     lines.forEach(l => {
-      const key = l.category || 'Unassigned'
-      if (!m[key]) m[key] = { ctd: 0, committed: 0, forecast: 0, efc: 0, count: 0 }
+      const key = l.isCode ? (l.category || 'Unassigned') : UNCOMMITTED
+      if (!m[key]) m[key] = { ctd: 0, committed: 0, uncommitted: 0, efc: 0, count: 0 }
       m[key].ctd       += l.ctd
       m[key].committed += l.committed
-      m[key].forecast  += l.forecast
+      m[key].uncommitted += l.uncommitted
       m[key].efc       += l.efc
-      m[key].count     += 1
+      m[key].count     += l.isCode ? 1 : 0
     })
     // Every category in use gets a row, so the total always matches the lines
     const known: string[] = [...CATEGORIES]
-    const others = Object.keys(m).filter(k => !known.includes(k) && k !== 'Unassigned').sort()
-    return [...known, ...others, 'Unassigned']
+    const others = Object.keys(m).filter(k => !known.includes(k) && k !== 'Unassigned' && k !== UNCOMMITTED).sort()
+    return [...known, ...others, 'Unassigned', UNCOMMITTED]
       .filter(k => m[k])
       .map(k => [k, m[k]] as [string, typeof m[string]])
   }, [lines])
 
   const totals = useMemo(() => groups.reduce((s, [, v]) => ({
     ctd: s.ctd + v.ctd, committed: s.committed + v.committed,
-    forecast: s.forecast + v.forecast, efc: s.efc + v.efc,
-  }), { ctd: 0, committed: 0, forecast: 0, efc: 0 }), [groups])
+    uncommitted: s.uncommitted + v.uncommitted, efc: s.efc + v.efc,
+  }), { ctd: 0, committed: 0, uncommitted: 0, efc: 0 }), [groups])
 
   return (
     <table className="w-full text-sm border-collapse">
@@ -278,7 +291,7 @@ function ByType({ lines }: { lines: Line[] }) {
             ['Codes',       'right','w-16'],
             ['CTD',         'right','w-[16%]'],
             ['Committed',   'right','w-[16%]'],
-            ['Forecast to complete','right','w-[16%]'],
+            ['Uncommitted','right','w-[16%]'],
             ['EFC',         'right','w-[16%]'],
             ['% of EFC',    'right','w-[14%]'],
           ].map(([h, align, w]) => (
@@ -294,10 +307,10 @@ function ByType({ lines }: { lines: Line[] }) {
                 {category}
               </span>
             </td>
-            <td className="px-4 py-3 text-right text-xs text-on-surface-variant">{v.count}</td>
+            <td className="px-4 py-3 text-right text-xs text-on-surface-variant">{category === UNCOMMITTED ? '' : v.count}</td>
             <td className="px-4 py-3 text-right"><Money v={v.ctd} cls={COL.ctd} /></td>
             <td className="px-4 py-3 text-right"><Money v={v.committed} cls={COL.committed} /></td>
-            <td className="px-4 py-3 text-right"><Money v={v.forecast} cls={COL.forecast} /></td>
+            <td className="px-4 py-3 text-right"><Money v={v.uncommitted} cls={COL.uncommitted} /></td>
             <td className="px-4 py-3 text-right font-semibold text-on-surface">{fmt(v.efc)}</td>
             <td className="px-4 py-3 text-right">
               <div className="flex flex-col items-end gap-1.5">
@@ -318,10 +331,10 @@ function ByType({ lines }: { lines: Line[] }) {
         ))}
         <tr className="bg-[#5b626e]/5 border-t-2 border-[#5b626e]/30">
           <td className="px-4 py-2.5 font-bold text-on-surface text-sm">Total</td>
-          <td className="px-4 py-2.5 text-right text-xs text-on-surface-variant">{lines.length}</td>
+          <td className="px-4 py-2.5 text-right text-xs text-on-surface-variant">{codeCount(lines)}</td>
           <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.ctd} cls={COL.ctd} /></td>
           <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.committed} cls={COL.committed} /></td>
-          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.forecast} cls={COL.forecast} /></td>
+          <td className="px-4 py-2.5 text-right font-bold text-sm"><Money v={totals.uncommitted} cls={COL.uncommitted} /></td>
           <td className="px-4 py-2.5 text-right font-bold text-sm text-on-surface">{fmt(totals.efc)}</td>
           <td className="px-4 py-2.5 text-right text-sm font-bold text-on-surface-variant">100%</td>
         </tr>
@@ -331,18 +344,33 @@ function ByType({ lines }: { lines: Line[] }) {
 }
 
 // ─── Main Client ─────────────────────────────────────────────────────────────
-export default function EFCBreakdownClient({ lines, projectId }: { lines: Line[]; projectId: string }) {
+export default function EFCBreakdownClient({ lines: codes, elements }: { lines: BreakdownLine[]; elements: BreakdownElement[] }) {
   const [view, setView] = useState<View>('element')
 
-  const totals = useMemo(() => lines.reduce((s, l) => ({
-    ctd: s.ctd + l.ctd, committed: s.committed + l.committed,
-    forecast: s.forecast + l.forecast, efc: s.efc + l.efc,
-  }), { ctd: 0, committed: 0, forecast: 0, efc: 0 }), [lines])
+  // Each element's codes, then its Uncommitted from the forecast method
+  const lines = useMemo(() => elements.flatMap(e => {
+    const rows: Line[] = codes.filter(c => c.trade === e.trade).map(c => ({
+      cost_code_id: c.cost_code_id, code: c.code, description: c.description,
+      trade: c.trade, category: c.category,
+      ctd: c.ctd, committed: c.committed, uncommitted: 0, efc: c.ctd + c.committed, isCode: true,
+    }))
+    if (e.uncommitted) rows.push({
+      cost_code_id: `uncommitted:${e.trade}`, code: '', description: `Uncommitted, ${METHOD_LABELS[e.method].toLowerCase()}`,
+      trade: e.trade, category: '',
+      ctd: 0, committed: 0, uncommitted: e.uncommitted, efc: e.uncommitted, isCode: false,
+    })
+    return rows
+  }), [codes, elements])
+
+  const totals = useMemo(() => elements.reduce((s, e) => ({
+    ctd: s.ctd + e.ctd, committed: s.committed + e.committed,
+    uncommitted: s.uncommitted + e.uncommitted, efc: s.efc + e.efc,
+  }), { ctd: 0, committed: 0, uncommitted: 0, efc: 0 }), [elements])
 
   const KPI_ITEMS = [
     { label: 'Total CTD',             value: totals.ctd,       sub: 'posted + accruals + sub recon', colour: 'text-[#5b626e]' },
-    { label: 'Total committed',       value: totals.committed, sub: 'excl. cancelled',               colour: 'text-[#856c0b]' },
-    { label: 'Forecast to complete',  value: totals.forecast,  sub: 'remaining works',               colour: 'text-on-surface-variant' },
+    { label: 'Total committed',       value: totals.committed, sub: 'orders still to invoice',       colour: 'text-[#856c0b]' },
+    { label: 'Uncommitted',           value: totals.uncommitted, sub: 'by forecast method',          colour: 'text-on-surface-variant' },
     { label: 'EFC',                   value: totals.efc,       sub: 'estimate final cost',           colour: 'text-on-surface' },
   ]
 
@@ -350,7 +378,7 @@ export default function EFCBreakdownClient({ lines, projectId }: { lines: Line[]
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
         title="EFC Breakdown"
-        subtitle="Estimate final cost · CTD + Committed + Forecast to complete · read-only"
+        subtitle="Estimate final cost · CTD + Committed + Uncommitted · read-only"
       />
 
       {/* KPI strip */}
@@ -365,7 +393,7 @@ export default function EFCBreakdownClient({ lines, projectId }: { lines: Line[]
         <div className="ml-auto flex items-center gap-4 text-white/60">
           <div className="flex items-center gap-1.5 text-[11px]"><span className="w-3 h-2 bg-[#5b626e] border border-white/30 rounded-sm inline-block" /> CTD</div>
           <div className="flex items-center gap-1.5 text-[11px]"><span className="w-3 h-2 bg-[#856c0b] rounded-sm inline-block" /> Committed</div>
-          <div className="flex items-center gap-1.5 text-[11px]"><span className="w-3 h-2 bg-gray-400 rounded-sm inline-block" /> Forecast</div>
+          <div className="flex items-center gap-1.5 text-[11px]"><span className="w-3 h-2 bg-gray-400 rounded-sm inline-block" /> Uncommitted</div>
           <div className="flex items-center gap-1.5 text-[11px]"><span className="w-3 h-2 bg-white/80 rounded-sm inline-block" /> EFC</div>
         </div>
       </div>
@@ -383,21 +411,21 @@ export default function EFCBreakdownClient({ lines, projectId }: { lines: Line[]
             {VIEW_LABELS[v]}
           </button>
         ))}
-        <span className="ml-auto text-xs text-on-surface-variant">{lines.length} cost codes</span>
+        <span className="ml-auto text-xs text-on-surface-variant">{codes.length} cost codes</span>
       </div>
 
       {/* Panel with accent bar */}
       <div className="flex-1 overflow-auto scrollbar-thin">
         <div className="h-1 bg-[#5b626e]" />
-        {lines.length === 0 ? (
+        {elements.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 text-on-surface-variant gap-3">
             <span className="material-symbols-outlined text-4xl opacity-30">table_chart</span>
-            <p className="text-sm">No cost codes set up yet.</p>
-            <p className="text-xs opacity-70">Add cost codes and enter costs in the CTD, Committed, and Forecast sheets.</p>
+            <p className="text-sm">No elements set up yet.</p>
+            <p className="text-xs opacity-70">Add elements in Settings, then enter costs on the CTD and Committed sheets.</p>
           </div>
         ) : (
           <>
-            {view === 'element'  && <ByElement  lines={lines} />}
+            {view === 'element'  && <ByElement  lines={lines} elements={elements} />}
             {view === 'costcode' && <ByCostCode lines={lines} />}
             {view === 'type'     && <ByType     lines={lines} />}
           </>
@@ -406,7 +434,7 @@ export default function EFCBreakdownClient({ lines, projectId }: { lines: Line[]
 
       {/* Footer note */}
       <div className="bg-surface-container-low border-t px-6 py-2 text-[11px] text-on-surface-variant flex-shrink-0">
-        EFC = Cost to Date + Committed (excl. cancelled) + Forecast to Complete · Edit on the CTD, Committed and Forecast sheets
+        EFC = Cost to Date + Committed + Uncommitted · Uncommitted follows each element's forecast method, as on the dashboard
       </div>
     </div>
   )
