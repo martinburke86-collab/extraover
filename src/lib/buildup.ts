@@ -4,31 +4,37 @@
 // add to its figure shows a real fault. Read-only, nothing is worked out here
 // that the engine does not already hold.
 import { db } from './db'
-import { getTradeSummaries, getDashboardKPIs, getPrelimItems, type TradeSummary } from './calculations'
+import { getTradeSummaries, getDashboardKPIs, getPrelimItems, type TradeSummary, type DashboardKPIs } from './calculations'
 import { approvedValue, claimedValue, expectedRecovery } from './variationValue'
 import { DEFAULT_TERMS, type Terms } from './terminology'
 import { liveOrders } from './committed'
 
 export const FIGURES = [
   'budget', 'finalValue', 'posted', 'accruals', 'ctd', 'committed', 'forecast',
-  'uncommitted', 'efc', 'pl', 'leftToSpend', 'adjustedSum', 'projectedSum', 'forecastMargin',
+  'uncommitted', 'efc', 'pl', 'leftToSpend', 'adjustedSum', 'projectedSum', 'forecastMargin', 'approvedVars', 'expectedUnapproved',
+  // Whole-project figures from the dashboard engine
+  'contractSum', 'originalBudget', 'originalMargin', 'actuals', 'claimed', 'certified', 'received', 'paid',
+  'overUnder', 'cashPosition', 'wip', 'employerRetention', 'subRetention', 'netRetention',
+  // By element, and by variation (id)
+  'budgetVariance', 'variationCost',
 ] as const
 export type FigureKey = typeof FIGURES[number]
 
-export interface FigureRef { figure: FigureKey; element?: string; code?: string }
+export interface FigureRef { figure: FigureKey; element?: string; code?: string; id?: string }
 
 export interface BuildupPart {
-  op: '' | '+' | '-' | '=' | 'x'
+  op: '' | '+' | '-' | '=' | 'x' | '/'
   label: string
   value: number
   text?: string                 // shown in place of the value, for a share
   note?: string
   drill?: FigureRef
+  local?: Buildup               // a build-up the page already holds, opened in place of a fetch
 }
 
 export interface BuildupTable {
   columns: { label: string; right?: boolean; mono?: boolean }[]
-  rows: { cells: (string | number | null)[]; drill?: FigureRef }[]
+  rows: { cells: (string | number | null)[]; drill?: FigureRef; local?: Buildup }[]
   total: (string | number | null)[]
 }
 
@@ -36,6 +42,7 @@ export interface Buildup {
   title: string
   scope: string                 // element, cost code or "Whole project"
   value: number
+  valueText?: string            // shown in place of the value, for a ratio or a percentage
   rule?: string                 // the sum in words
   parts?: BuildupPart[]
   table?: BuildupTable
@@ -50,6 +57,10 @@ const METHOD_LABEL: Record<TradeSummary['forecastMethod'], string> = {
 
 const n = (v: unknown) => Number(v) || 0
 const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + f(r), 0)
+const sumTrades = (rows: TradeSummary[], f: (t: TradeSummary) => number) => sum(rows, f)
+type ElementFigure = 'budget' | 'finalValue' | 'posted' | 'accruals' | 'ctd' | 'committed' | 'uncommitted' | 'efc' | 'pl' | 'leftToSpend'
+const isElementFigure = (f: FigureKey): f is ElementFigure =>
+  ['budget', 'finalValue', 'posted', 'accruals', 'ctd', 'committed', 'uncommitted', 'efc', 'pl', 'leftToSpend'].includes(f)
 
 export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms = DEFAULT_TERMS): Promise<Buildup | null> {
   const { figure, element, code } = ref
@@ -61,13 +72,20 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     budget: 'Budget', finalValue: 'Projected Value', posted: 'Posted cost', accruals: 'Accruals',
     ctd: terms.costToDate, committed: terms.committed, forecast: `${terms.forecast} sheet`,
     uncommitted: 'Uncommitted', efc: 'EFC', pl: 'Projected P/L', leftToSpend: 'Left to spend',
-    adjustedSum: 'Adjusted Contract Sum', projectedSum: 'Projected Contract Sum',
+    adjustedSum: 'Adjusted Contract Sum', approvedVars: 'Approved Variations', expectedUnapproved: 'Expected, Not Yet Approved', projectedSum: 'Projected Contract Sum',
     forecastMargin: 'Forecast Margin',
+    contractSum: 'Original Contract Sum', originalBudget: 'Original Budget', originalMargin: 'Original Margin',
+    actuals: 'Actuals incl. Accruals', claimed: 'Total Claimed', certified: 'Cumulative Certified',
+    received: 'Revenue Received', paid: 'Total Paid', overUnder: 'Over / (Under) Claim',
+    cashPosition: 'Cash Position', wip: 'Certified not yet received',
+    employerRetention: 'Retention held by employer', subRetention: 'Retention held vs subs',
+    netRetention: 'Net retention position', budgetVariance: 'Variance to budget',
+    variationCost: 'Coded cost',
   }
   const title = TITLE[figure]
 
   // ── Project figures on the dashboard ─────────────────────────────────────
-  if (figure === 'adjustedSum' || figure === 'projectedSum' || figure === 'forecastMargin') {
+  if (figure === 'adjustedSum' || figure === 'projectedSum' || figure === 'forecastMargin' || figure === 'approvedVars' || figure === 'expectedUnapproved') {
     const k = await getDashboardKPIs(projectId)
     if (figure === 'forecastMargin') return {
       title, scope: 'Whole project', value: k.forecastMargin,
@@ -88,6 +106,22 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     const source = hasRegister
       ? { label: `Open ${terms.variations}`, href: `${base}/variations` }
       : { label: 'Open Settings', href: `${base}/settings` }
+
+    if (figure === 'approvedVars' || figure === 'expectedUnapproved') {
+      const of = figure === 'approvedVars' ? approvedValue : (r: any) => expectedRecovery(r) - approvedValue(r)
+      const value = figure === 'approvedVars' ? k.approvedVars : k.expectedVars - k.approvedVars
+      const rows = all.filter(r => of(r))
+      return {
+        title, scope: 'Whole project', value, source,
+        rule: figure === 'approvedVars' ? 'Sum of the approved value on the register' : 'Expected recovery less approved value, each variation',
+        note: hasRegister ? undefined : 'No register yet. Approved variations are the figure typed in Settings.',
+        table: hasRegister ? {
+          columns: [{ label: 'Ref', mono: true }, { label: 'Description' }, { label: 'Status' }, { label: title, right: true }],
+          rows: rows.map(r => ({ cells: [String(r.ref), String(r.description ?? ''), String(r.status ?? ''), of(r)] })),
+          total: ['Total', null, null, sum(rows, of)],
+        } : undefined,
+      }
+    }
 
     if (figure === 'projectedSum') {
       // Every variation that carries a value, so the table adds to the
@@ -136,8 +170,161 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     }
   }
 
+  // ── Whole-project figures: entered once, or a sum of those ───────────────
+  const ENTERED: Partial<Record<FigureKey, [keyof DashboardKPIs, string, string]>> = {
+    contractSum:    ['contractSum',     'Settings',        'settings'],
+    originalBudget: ['originalBudget',  'Settings',        'settings'],
+    originalMargin: ['originalMargin',  'Settings',        'settings'],
+    claimed:        ['totalClaimed',    'Value / Claims',  'value'],
+    certified:      ['cumulCertified',  'Value / Claims',  'value'],
+    received:       ['revenueReceived', 'Value / Claims',  'value'],
+    paid:           ['totalPaid',       'Value / Claims',  'value'],
+  }
+  const entered = ENTERED[figure]
+  if (entered) {
+    const k = await getDashboardKPIs(projectId)
+    return { title, scope: 'Whole project', value: Number(k[entered[0]]) || 0,
+      note: `Entered on ${entered[1]}.`, source: { label: `Open ${entered[1]}`, href: `${base}/${entered[2]}` } }
+  }
+  if (figure === 'actuals' || figure === 'overUnder' || figure === 'cashPosition' || figure === 'wip'
+    || figure === 'employerRetention' || figure === 'subRetention' || figure === 'netRetention') {
+    const k = await getDashboardKPIs(projectId)
+    const whole = 'Whole project'
+    const value = `${base}/value`
+    switch (figure) {
+      case 'actuals': return {
+        title, scope: whole, value: k.actualsTotal, rule: 'Posted cost plus accruals',
+        note: k.actualsTotal !== sumTrades(await getTradeSummaries(projectId), t => t.totalCTD)
+          ? 'Sub reconciliation is in Cost to Date but not in this figure.' : undefined,
+        parts: [
+          { op: '',  label: 'Posted cost', value: k.postedCostTotal, drill: { figure: 'posted' } },
+          { op: '+', label: 'Accruals', value: k.accrualsTotal, drill: { figure: 'accruals' } },
+          { op: '=', label: title, value: k.actualsTotal },
+        ],
+      }
+      case 'overUnder': return {
+        title, scope: whole, value: k.overUnderClaim, rule: 'Total claimed less actual cost',
+        parts: [
+          { op: '',  label: 'Total Claimed', value: k.totalClaimed, drill: { figure: 'claimed' } },
+          { op: '-', label: 'Actuals incl. Accruals', value: k.actualsTotal, drill: { figure: 'actuals' } },
+          { op: '=', label: title, value: k.overUnderClaim },
+        ],
+      }
+      case 'cashPosition': return {
+        title, scope: whole, value: k.cashPosition, rule: 'Revenue received less total paid',
+        parts: [
+          { op: '',  label: 'Revenue Received', value: k.revenueReceived, drill: { figure: 'received' } },
+          { op: '-', label: 'Total Paid', value: k.totalPaid, drill: { figure: 'paid' } },
+          { op: '=', label: title, value: k.cashPosition },
+        ],
+        source: { label: 'Open Value / Claims', href: value },
+      }
+      case 'wip': return {
+        title, scope: whole, value: k.cumulCertified - k.revenueReceived, rule: 'Certified less revenue received',
+        parts: [
+          { op: '',  label: 'Cumulative Certified', value: k.cumulCertified, drill: { figure: 'certified' } },
+          { op: '-', label: 'Revenue Received', value: k.revenueReceived, drill: { figure: 'received' } },
+          { op: '=', label: title, value: k.cumulCertified - k.revenueReceived },
+        ],
+      }
+      case 'employerRetention': {
+        const pr = await db.execute({ sql: 'SELECT retention_pct FROM projects WHERE id=?', args: [projectId] })
+        const rate = Number((pr.rows[0] as any)?.retention_pct ?? 3)
+        return {
+          title, scope: whole, value: k.employerRetention, rule: 'Cumulative certified x retention %',
+          parts: [
+            { op: '',  label: 'Cumulative Certified', value: k.cumulCertified, drill: { figure: 'certified' } },
+            { op: 'x', label: 'Retention', value: rate / 100, text: `${rate}%`, note: 'Value / Claims' },
+            { op: '=', label: title, value: k.employerRetention },
+          ],
+          source: { label: 'Open Value / Claims', href: value },
+        }
+      }
+      case 'subRetention': {
+        const r = await db.execute({
+          sql: `SELECT s.name, s.retention_pct as pct, MAX(c.gross_cumulative) as gross
+                FROM sub_certs c JOIN subcontractors s ON c.subcontractor_id = s.id
+                WHERE c.project_id=? GROUP BY c.subcontractor_id ORDER BY s.name`,
+          args: [projectId],
+        })
+        const rows = r.rows as any[]
+        const held = (x: any) => n(x.gross) * n(x.pct) / 100
+        return {
+          title, scope: whole, value: k.subRetentionHeld, rule: 'Certified to each sub x its retention %',
+          table: {
+            columns: [{ label: 'Subcontractor' }, { label: 'Certified', right: true }, { label: 'Retention %', right: true }, { label: 'Held', right: true }],
+            rows: rows.map(x => ({ cells: [String(x.name), n(x.gross), `${n(x.pct)}%`, held(x)] })),
+            total: ['Total', sum(rows, x => n(x.gross)), null, sum(rows, held)],
+          },
+          source: { label: 'Open Subcontractors', href: `${base}/subcontractors` },
+        }
+      }
+      case 'netRetention': return {
+        title, scope: whole, value: k.employerRetention - k.subRetentionHeld,
+        rule: 'Held by employer less held against subs',
+        parts: [
+          { op: '',  label: 'Retention held by employer', value: k.employerRetention, drill: { figure: 'employerRetention' } },
+          { op: '-', label: 'Retention held vs subs', value: k.subRetentionHeld, drill: { figure: 'subRetention' } },
+          { op: '=', label: title, value: k.employerRetention - k.subRetentionHeld },
+        ],
+      }
+    }
+  }
+
+  // ── One variation: the lines coded to it ─────────────────────────────────
+  if (figure === 'variationCost') {
+    if (!ref.id) return null
+    const vr = await db.execute({ sql: 'SELECT id, ref, description FROM variations WHERE id=? AND project_id=?', args: [ref.id, projectId] })
+    const v = vr.rows[0] as any
+    if (!v) return null
+    const [c, o, f] = await Promise.all([
+      db.execute({ sql: `SELECT cc.code, cc.description, (COALESCE(l.posted_cost,0) + COALESCE(l.accruals,0) + COALESCE(l.sub_recon,0)) as amt
+                         FROM cost_lines l JOIN cost_codes cc ON l.cost_code_id=cc.id WHERE l.project_id=? AND l.variation_id=? ORDER BY cc.code`, args: [projectId, ref.id] }),
+      db.execute({ sql: `SELECT cc.code, COALESCE(l.description, cc.description) as description, l.total as amt
+                         FROM committed_lines l JOIN cost_codes cc ON l.cost_code_id=cc.id WHERE l.project_id=? AND l.variation_id=? AND ${liveOrders('l')} ORDER BY cc.code`, args: [projectId, ref.id] }),
+      db.execute({ sql: `SELECT cc.code, cc.description, l.total as amt
+                         FROM forecast_lines l JOIN cost_codes cc ON l.cost_code_id=cc.id WHERE l.project_id=? AND l.variation_id=? ORDER BY cc.code`, args: [projectId, ref.id] }),
+    ])
+    const rows = [
+      ...(c.rows as any[]).map(x => [terms.costToDate, x] as const),
+      ...(o.rows as any[]).map(x => [terms.committed, x] as const),
+      ...(f.rows as any[]).map(x => [terms.forecast, x] as const),
+    ]
+    const total = sum(rows, ([, x]) => n(x.amt))
+    return {
+      title, scope: `${v.ref} ${v.description ?? ''}`.trim(), value: total,
+      rule: 'Cost, committed and forecast lines coded to this variation',
+      table: {
+        columns: [{ label: 'Sheet' }, { label: 'Code', mono: true }, { label: 'Description' }, { label: 'Amount', right: true }],
+        rows: rows.map(([sheet, x]) => ({ cells: [sheet, String(x.code), String(x.description ?? ''), n(x.amt)] })),
+        total: ['Total', null, null, total],
+      },
+    }
+  }
+
   const trades = await getTradeSummaries(projectId)
-  const pick: Record<Exclude<FigureKey, 'forecast' | 'adjustedSum' | 'projectedSum' | 'forecastMargin'>, (t: TradeSummary) => number> = {
+  if (figure === 'budgetVariance') {
+    const of = (t: TradeSummary) => t.budget - t.efc
+    if (!element) return {
+      title, scope: 'Whole project', value: sum(trades, of), rule: 'Budget less EFC, by element',
+      table: {
+        columns: [{ label: 'Element' }, { label: 'Budget', right: true }, { label: 'EFC', right: true }, { label: title, right: true }],
+        rows: trades.map(t => ({ cells: [t.trade, t.budget, t.efc, of(t)], drill: { figure, element: t.trade } })),
+        total: ['Total', sum(trades, t => t.budget), sum(trades, t => t.efc), sum(trades, of)],
+      },
+    }
+    const t = trades.find(x => x.trade === element)
+    if (!t) return null
+    return {
+      title, scope: element, value: of(t), rule: 'Budget less EFC',
+      parts: [
+        { op: '',  label: 'Budget', value: t.budget, drill: { figure: 'budget', element } },
+        { op: '-', label: 'EFC', value: t.efc, drill: { figure: 'efc', element } },
+        { op: '=', label: title, value: of(t) },
+      ],
+    }
+  }
+  const pick: Record<ElementFigure, (t: TradeSummary) => number> = {
     budget: t => t.budget, finalValue: t => t.finalValue, posted: t => t.postedCost,
     accruals: t => t.accruals, ctd: t => t.totalCTD, committed: t => t.committed,
     uncommitted: t => t.uncommitted, efc: t => t.efc, pl: t => t.projectedPL,
@@ -167,7 +354,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
 
   // ── Whole project: one row per element, each opens its own build-up ──────
   if (!element) {
-    if (figure === 'forecast') return null
+    if (!isElementFigure(figure)) return null
     const f = pick[figure]
     const value = sum(trades, f)
     const out: Buildup = {

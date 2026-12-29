@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { fmt } from '@/lib/utils'
+import { Figure, sumOf } from '@/components/Figure'
+import type { Buildup } from '@/lib/buildup'
 import { PageHeader } from '@/components/ui'
 import { useToast } from '@/components/Toast'
 
@@ -120,6 +122,69 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
   }), { order: 0, certified: 0, retention: 0 })
   const netRetention = employerRetention - totals.retention
 
+  // ── Build-ups for the pane, from the accounts and certs on this page ──────
+  const certOf = (sub: Sub, i: number) => {
+    const c = sub.certs[i]
+    const prev = i > 0 ? Number(sub.certs[i - 1].gross_cumulative) : 0
+    const period = Number(c.gross_cumulative) - prev
+    return { c, prev, period, casc: cascade(period, Number(c.retention_pct), Number(c.rct_rate)) }
+  }
+  function periodOf(sub: Sub, i: number): Buildup {
+    const { c, prev, period } = certOf(sub, i)
+    return sumOf('Period gross', `${sub.name}, cert ${c.cert_no}`, [
+      ['',  'Cumulative gross, this cert', Number(c.gross_cumulative)],
+      ['-', i > 0 ? `Cumulative gross, cert ${sub.certs[i - 1].cert_no}` : 'No earlier cert', prev],
+      ['=', 'Period gross', period],
+    ])
+  }
+  function netOf(sub: Sub, i: number, title: 'Retention' | 'RCT' | 'Net payable'): Buildup {
+    const { c, period, casc } = certOf(sub, i)
+    const scope = `${sub.name}, cert ${c.cert_no}`
+    const gross: any = ['', 'Period gross', period, { local: periodOf(sub, i) }]
+    if (title === 'Retention') return sumOf(title, scope, [gross,
+      ['x', 'Retention', Number(c.retention_pct) / 100, { text: `${Number(c.retention_pct)}%` }], ['=', title, casc.retention]])
+    if (title === 'RCT') return sumOf(title, scope, [gross,
+      ['-', 'Retention', casc.retention, { local: netOf(sub, i, 'Retention') }],
+      ['x', 'RCT rate', Number(c.rct_rate) / 100, { text: `${Number(c.rct_rate)}%`, note: 'On the amount after retention' }],
+      ['=', title, casc.rct]])
+    return sumOf(title, scope, [gross,
+      ['-', 'Retention', casc.retention, { local: netOf(sub, i, 'Retention') }],
+      ['-', 'RCT', casc.rct, { local: netOf(sub, i, 'RCT') }],
+      ['=', title, casc.netPayable]], { rule: 'Period gross less retention less RCT' })
+  }
+  function accountOf(sub: Sub, k: 'Order' | 'Certified' | 'Retention held'): Buildup {
+    if (k === 'Order') return { title: 'Order value', scope: sub.name, value: sub.order_value,
+      note: 'The standing order value on this account. Until one is set, the sum of its Committed lines.' }
+    if (k === 'Retention held') return sumOf(k, sub.name, [
+      ['',  'Certified to date', sub.certified_cumulative, { local: accountOf(sub, 'Certified') }],
+      ['x', 'Retention', Number(sub.retention_pct) / 100, { text: `${Number(sub.retention_pct)}%` }],
+      ['=', k, sub.retention_held]])
+    return {
+      title: 'Certified to date', scope: sub.name, value: sub.certified_cumulative, rule: 'Cumulative gross on the latest cert',
+      table: {
+        columns: [{ label: 'Cert', mono: true }, { label: 'Date', mono: true }, { label: 'Period gross', right: true }, { label: 'Cumulative', right: true }],
+        rows: sub.certs.map((c, i) => ({ cells: [String(c.cert_no), c.cert_date ?? '', certOf(sub, i).period, Number(c.gross_cumulative)], local: netOf(sub, i, 'Net payable') })),
+        total: ['Total', null, sub.certs.reduce((t, _, i) => t + certOf(sub, i).period, 0), sub.certified_cumulative],
+      },
+    }
+  }
+  function bookOf(k: 'Order' | 'Certified' | 'Retention held', title: string, total: number): Buildup {
+    const of = (x: Sub) => k === 'Order' ? x.order_value : k === 'Certified' ? x.certified_cumulative : x.retention_held
+    return {
+      title, scope: 'All subcontractors', value: total, rule: 'Sum of the accounts',
+      table: {
+        columns: [{ label: 'Subcontractor' }, { label: title, right: true }],
+        rows: subs.map(x => ({ cells: [x.name, of(x)], local: accountOf(x, k) })),
+        total: ['Total', total],
+      },
+    }
+  }
+  const netRetentionOf = () => sumOf('Net retention position', 'Whole project', [
+    ['',  'Employer holds vs you', employerRetention, { drill: { figure: 'employerRetention' } }],
+    ['-', 'Retention held vs subs', totals.retention, { local: bookOf('Retention held', 'Retention held vs subs', totals.retention) }],
+    ['=', 'Net retention position', netRetention],
+  ])
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
@@ -146,15 +211,15 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
       {/* Summary strip — dark ledger panel */}
       <div style={{ background: '#1a1d23', padding: '10px 24px', display: 'flex', gap: 32, flexShrink: 0, flexWrap: 'wrap' }}>
         {[
-          { k: 'Order book', v: fmt(totals.order), c: '#e6e8ed' },
-          { k: 'Certified to subs', v: fmt(totals.certified), c: '#e6e8ed' },
-          { k: 'Retention held vs subs', v: fmt(totals.retention), c: '#f0b35b' },
-          { k: 'Employer holds vs you', v: fmt(employerRetention), c: '#f0b35b' },
-          { k: 'Net retention position', v: fmt(netRetention), c: netRetention >= 0 ? '#34d399' : '#f0b35b' },
+          { k: 'Order book', v: fmt(totals.order), c: '#e6e8ed', local: () => bookOf('Order', 'Order book', totals.order) },
+          { k: 'Certified to subs', v: fmt(totals.certified), c: '#e6e8ed', local: () => bookOf('Certified', 'Certified to subs', totals.certified) },
+          { k: 'Retention held vs subs', v: fmt(totals.retention), c: '#f0b35b', local: () => bookOf('Retention held', 'Retention held vs subs', totals.retention) },
+          { k: 'Employer holds vs you', v: fmt(employerRetention), c: '#f0b35b', figure: 'employerRetention' as const },
+          { k: 'Net retention position', v: fmt(netRetention), c: netRetention >= 0 ? '#34d399' : '#f0b35b', local: netRetentionOf },
         ].map(x => (
           <div key={x.k}>
             <div style={{ fontSize: 9.5, color: '#6f7787', textTransform: 'uppercase', letterSpacing: '0.08em', ...MONO }}>{x.k}</div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: x.c, fontVariantNumeric: 'tabular-nums' }}>{x.v}</div>
+            <div style={{ fontSize: 15, fontWeight: 600, color: x.c, fontVariantNumeric: 'tabular-nums' }}><Figure figure={x.figure} local={x.local}>{x.v}</Figure></div>
           </div>
         ))}
       </div>
@@ -207,14 +272,19 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
                       </div>
                     </div>
                     {[
-                      { k: 'Order', v: sub.order_value ? fmt(sub.order_value) : '\u2013' },
-                      { k: 'Certified', v: sub.certified_cumulative ? fmt(sub.certified_cumulative) : '\u2013' },
-                      { k: '% of order', v: sub.order_value ? `${(pctCert * 100).toFixed(0)}%` : '\u2013' },
-                      { k: 'Retention held', v: sub.retention_held ? fmt(sub.retention_held) : '\u2013' },
+                      { k: 'Order', v: sub.order_value ? fmt(sub.order_value) : '\u2013', local: sub.order_value ? () => accountOf(sub, 'Order') : undefined },
+                      { k: 'Certified', v: sub.certified_cumulative ? fmt(sub.certified_cumulative) : '\u2013', local: sub.certified_cumulative ? () => accountOf(sub, 'Certified') : undefined },
+                      { k: '% of order', v: sub.order_value ? `${(pctCert * 100).toFixed(0)}%` : '\u2013',
+                        local: sub.order_value ? () => sumOf('% of order', sub.name, [
+                          ['',  'Certified to date', sub.certified_cumulative, { local: accountOf(sub, 'Certified') }],
+                          ['/', 'Order value', sub.order_value, { local: accountOf(sub, 'Order') }],
+                          ['=', '% of order', pctCert, { text: `${(pctCert * 100).toFixed(0)}%` }],
+                        ], { valueText: `${(pctCert * 100).toFixed(0)}%` }) : undefined },
+                      { k: 'Retention held', v: sub.retention_held ? fmt(sub.retention_held) : '\u2013', local: sub.retention_held ? () => accountOf(sub, 'Retention held') : undefined },
                     ].map(x => (
                       <div key={x.k} style={NUM}>
                         <div style={{ fontSize: 9.5, color: '#8b93a1', textTransform: 'uppercase', letterSpacing: '0.06em', ...MONO }}>{x.k}</div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: sub.over_certified && x.k === 'Certified' ? '#a23015' : '#1a1d23' }}>{x.v}</div>
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: sub.over_certified && x.k === 'Certified' ? '#a23015' : '#1a1d23' }}><Figure local={x.local}>{x.v}</Figure></div>
                       </div>
                     ))}
                     <span className="material-symbols-outlined" style={{ fontSize: 18, color: '#8b93a1' }}>
@@ -293,10 +363,10 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
                                 <td style={{ padding: '7px 10px', ...MONO, color: '#8b93a1' }}>{c.cert_no}</td>
                                 <td style={{ padding: '7px 10px', ...MONO, fontSize: 11, color: '#5b626e' }}>{c.cert_date || '\u2013'}</td>
                                 <td style={{ padding: '7px 10px', ...NUM, fontWeight: 600 }}>{fmt(Number(c.gross_cumulative))}</td>
-                                <td style={{ padding: '7px 10px', ...NUM }}>{fmt(period)}</td>
-                                <td style={{ padding: '7px 10px', ...NUM, color: '#b6740a' }}>({fmt(casc.retention)})</td>
-                                <td style={{ padding: '7px 10px', ...NUM, color: '#b6740a' }}>({fmt(casc.rct)})</td>
-                                <td style={{ padding: '7px 10px', ...NUM, fontWeight: 700, color: '#0a6e44' }}>{fmt(casc.netPayable)}</td>
+                                <td style={{ padding: '7px 10px', ...NUM }}><Figure local={() => periodOf(sub, i)}>{fmt(period)}</Figure></td>
+                                <td style={{ padding: '7px 10px', ...NUM, color: '#b6740a' }}><Figure local={() => netOf(sub, i, 'Retention')}>({fmt(casc.retention)})</Figure></td>
+                                <td style={{ padding: '7px 10px', ...NUM, color: '#b6740a' }}><Figure local={() => netOf(sub, i, 'RCT')}>({fmt(casc.rct)})</Figure></td>
+                                <td style={{ padding: '7px 10px', ...NUM, fontWeight: 700, color: '#0a6e44' }}><Figure local={() => netOf(sub, i, 'Net payable')}>{fmt(casc.netPayable)}</Figure></td>
                                 <td style={{ padding: '7px 10px', ...MONO, fontSize: 11, color: '#5b626e' }}>{c.cost_code || '\u2013'}</td>
                                 <td style={{ padding: '7px 10px', ...MONO, fontSize: 11, color: c.variation_ref ? '#0a6e44' : '#aeb4bf' }}>{c.variation_ref || '\u2013'}</td>
                                 <td style={{ padding: '7px 10px' }}>

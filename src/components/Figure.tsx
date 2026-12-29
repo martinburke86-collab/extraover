@@ -6,43 +6,66 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import Link from 'next/link'
 import { ArrowLeft, ArrowUpRight, X } from 'lucide-react'
 import { fmt, clx } from '@/lib/utils'
-import type { Buildup, FigureKey, FigureRef } from '@/lib/buildup'
+import type { Buildup, BuildupPart, FigureKey, FigureRef } from '@/lib/buildup'
 
-const Ctx = createContext<(ref: FigureRef) => void>(() => {})
+// What a figure opens: a build-up fetched from the engine (FigureRef), or one
+// the page already holds because it worked the figure out on screen (local).
+type Target = FigureRef | { local: Buildup }
+const isLocal = (t: Target): t is { local: Buildup } => 'local' in t
+
+const Ctx = createContext<(t: Target) => void>(() => {})
 export const useInspect = () => useContext(Ctx)
 
-export function Figure({ figure, element, code, children, className, style }: {
-  figure: FigureKey; element?: string; code?: string
+// figure (+ element or code) asks the engine. local is for a figure the page
+// itself derives from numbers on screen, such as a cert's net payable: pass a
+// function, so nothing is built until the click.
+export function Figure({ figure, element, code, id, local, children, className, style }: {
+  figure?: FigureKey; element?: string; code?: string; id?: string
+  local?: () => Buildup
   children: React.ReactNode; className?: string; style?: React.CSSProperties
 }) {
   const inspect = useInspect()
+  if (!figure && !local) return <>{children}</>
   return (
     <button type="button" className={clx('fig', className)} style={style} title="Show build-up"
-      onClick={e => { e.stopPropagation(); inspect({ figure, element, code }) }}>
+      onClick={e => { e.stopPropagation(); inspect(local ? { local: local() } : { figure: figure!, element, code, id }) }}>
       {children}
     </button>
   )
 }
 
-type State = { ref: FigureRef; data?: Buildup; error?: string }
+// A sum the page already shows, as a build-up. Rows are [op, label, value,
+// extra]: extra is a note, a figure to open, or both. The last row is the answer.
+type SumRow = [BuildupPart['op'], string, number, (Partial<Pick<BuildupPart, 'note' | 'drill' | 'local' | 'text'>>)?]
+export function sumOf(title: string, scope: string, rows: SumRow[], more: Partial<Buildup> = {}): Buildup {
+  const parts = rows.map(([op, label, value, extra]) => ({ op, label, value, ...extra }))
+  return { title, scope, value: parts[parts.length - 1]?.value ?? 0, parts, ...more }
+}
+
+type State = { key: number; data?: Buildup; error?: string }
+let nextKey = 1
 
 export function FigureProvider({ projectId, children }: { projectId: string; children: React.ReactNode }) {
   // A stack, so a part of a sum can be opened and stepped back from
   const [stack, setStack] = useState<State[]>([])
   const top = stack[stack.length - 1]
 
-  const load = useCallback((ref: FigureRef, push: boolean) => {
-    setStack(s => push ? [...s, { ref }] : [{ ref }])
-    const q = new URLSearchParams({ figure: ref.figure })
-    if (ref.element) q.set('element', ref.element)
-    if (ref.code) q.set('code', ref.code)
+  const load = useCallback((t: Target, push: boolean) => {
+    const key = nextKey++
+    const entry: State = isLocal(t) ? { key, data: t.local } : { key }
+    setStack(s => push ? [...s, entry] : [entry])
+    if (isLocal(t)) return
+    const q = new URLSearchParams({ figure: t.figure })
+    if (t.element) q.set('element', t.element)
+    if (t.code) q.set('code', t.code)
+    if (t.id) q.set('id', t.id)
     fetch(`/api/projects/${projectId}/buildup?${q}`)
       .then(async r => r.ok ? { data: await r.json() as Buildup } : { error: 'No build-up for this figure' })
       .catch(() => ({ error: 'Could not load the build-up' }))
-      .then(res => setStack(s => s.map(x => x.ref === ref ? { ...x, ...res } : x)))
+      .then(res => setStack(s => s.map(x => x.key === key ? { ...x, ...res } : x)))
   }, [projectId])
 
-  const inspect = useCallback((ref: FigureRef) => load(ref, false), [load])
+  const inspect = useCallback((t: Target) => load(t, false), [load])
   const close = useCallback(() => setStack([]), [])
 
   useEffect(() => {
@@ -58,7 +81,7 @@ export function FigureProvider({ projectId, children }: { projectId: string; chi
       {top && (
         <Pane state={top} canBack={stack.length > 1}
           onBack={() => setStack(s => s.slice(0, -1))}
-          onDrill={ref => load(ref, true)} onClose={close} />
+          onDrill={t => load(t, true)} onClose={close} />
       )}
     </Ctx.Provider>
   )
@@ -66,11 +89,11 @@ export function FigureProvider({ projectId, children }: { projectId: string; chi
 
 function Pane({ state, canBack, onBack, onDrill, onClose }: {
   state: State; canBack: boolean
-  onBack: () => void; onDrill: (ref: FigureRef) => void; onClose: () => void
+  onBack: () => void; onDrill: (t: Target) => void; onClose: () => void
 }) {
   const d = state.data
   // Show cents only where a figure in the pane has them
-  const nums = d ? [d.value, ...(d.parts ?? []).filter(p => !p.text).map(p => p.value),
+  const nums = d ? [...(d.valueText ? [] : [d.value]), ...(d.parts ?? []).filter(p => !p.text).map(p => p.value),
     ...(d.table?.rows ?? []).flatMap(r => r.cells.filter((c): c is number => typeof c === 'number'))] : []
   const dp = nums.some(v => Math.abs(v - Math.round(v)) > 0.004) ? 2 : 0
   const money = (v: number) => v === 0 ? '0' : fmt(v, dp)
@@ -89,7 +112,7 @@ function Pane({ state, canBack, onBack, onDrill, onClose }: {
           <div className="font-mono text-[10px] uppercase tracking-widest text-white/60 truncate">{d?.scope ?? 'Build-up'}</div>
           <div className="text-sm font-bold truncate">{d?.title ?? (state.error ? 'Build-up' : 'Loading')}</div>
         </div>
-        <div className="ml-auto text-lg font-bold tabular-nums">{d ? money(d.value) : ''}</div>
+        <div data-fig-value className="ml-auto text-lg font-bold tabular-nums">{d ? (d.valueText ?? money(d.value)) : ''}</div>
         {d?.source && (
           <Link href={d.source.href} onClick={onClose}
             className="flex items-center gap-1 rounded bg-primary hover:bg-primary-dim px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap">
@@ -118,14 +141,15 @@ function Pane({ state, canBack, onBack, onDrill, onClose }: {
                 <tbody>
                   {d.parts.map((p, i) => (
                     <tr key={i} className={clx(p.op === '=' ? 'border-t-2 border-on-surface font-bold' : 'border-t border-outline-variant/40')}>
-                      <td className="py-1.5 pr-2 w-5 font-mono text-on-surface-variant">{p.op === '-' ? 'less' : p.op}</td>
+                      <td className="py-1.5 pr-2 w-8 font-mono text-on-surface-variant">{p.op === '-' ? 'less' : p.op === '/' ? 'over' : p.op}</td>
                       <td className="py-1.5 pr-6">
                         {p.label}
                         {p.note && <span className="ml-2 text-[11px] font-normal text-on-surface-variant">{p.note}</span>}
                       </td>
                       <td className="py-1.5 text-right tabular-nums">
-                        {p.drill
-                          ? <button type="button" className="fig" title="Show build-up" onClick={() => onDrill(p.drill!)}>{money(p.value)}</button>
+                        {p.drill || p.local
+                          ? <button type="button" className="fig" title="Show build-up"
+                              onClick={() => onDrill(p.local ? { local: p.local } : p.drill!)}>{p.text ?? money(p.value)}</button>
                           : p.text ?? money(p.value)}
                       </td>
                     </tr>
@@ -154,8 +178,9 @@ function Pane({ state, canBack, onBack, onDrill, onClose }: {
                           const text = typeof c === 'number' ? money(c) : (c ?? '')
                           return (
                             <td key={ci} className={clx('px-2 py-1.5', col.right && 'text-right tabular-nums', col.mono && 'font-mono text-[11px]')}>
-                              {r.drill && typeof c === 'number'
-                                ? <button type="button" className="fig" title="Show build-up" onClick={() => onDrill(r.drill!)}>{text}</button>
+                              {(r.drill || r.local) && typeof c === 'number'
+                                ? <button type="button" className="fig" title="Show build-up"
+                                    onClick={() => onDrill(r.local ? { local: r.local } : r.drill!)}>{text}</button>
                                 : text}
                             </td>
                           )

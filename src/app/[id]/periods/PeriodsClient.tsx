@@ -1,4 +1,6 @@
 'use client'
+import { Figure, sumOf } from '@/components/Figure'
+import type { Buildup, FigureKey } from '@/lib/buildup'
 import { useState, useTransition, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { fmt, clx } from '@/lib/utils'
@@ -30,8 +32,8 @@ type LiveKpis = {
   overUnder: number
 }
 
-function Delta({ current, prior, lowerIsBetter = false }: {
-  current: number | null; prior: number | null; lowerIsBetter?: boolean
+function Delta({ current, prior, lowerIsBetter = false, what, labels }: {
+  current: number | null; prior: number | null; lowerIsBetter?: boolean; what?: string; labels?: [string, string]
 }) {
   if (current == null || prior == null) return <span className="text-on-surface-variant/30 text-xs">—</span>
   const diff = current - prior
@@ -40,7 +42,11 @@ function Delta({ current, prior, lowerIsBetter = false }: {
   return (
     <span className={clx('text-xs font-medium tabular-nums inline-flex items-center gap-0.5',
       improved ? 'text-[#0a8a54]' : 'text-[#c8412a]')}>
-      {improved ? '▲' : '▼'} {diff > 0 ? '+' : ''}{fmt(diff)}
+      {improved ? '▲' : '▼'} <Figure local={what ? () => sumOf(`${what} movement`, labels?.[0] ?? 'Period', [
+        ['',  `${what}, ${labels?.[0] ?? 'this period'}`, current],
+        ['-', `${what}, ${labels?.[1] ?? 'period before'}`, prior],
+        ['=', 'Movement', diff],
+      ]) : undefined}>{diff > 0 ? '+' : ''}{fmt(diff)}</Figure>
     </span>
   )
 }
@@ -60,9 +66,9 @@ function PctDelta({ current, prior, lowerIsBetter = false }: {
   )
 }
 
-function Money({ v, cls }: { v: number | null; cls?: string }) {
+function Money({ v, cls, figure, local }: { v: number | null; cls?: string; figure?: FigureKey; local?: () => Buildup }) {
   if (v == null) return <span className="text-on-surface-variant/30">—</span>
-  return <span className={clx('tabular-nums', cls)}>{v === 0 ? '—' : fmt(v)}</span>
+  return <span className={clx('tabular-nums', cls)}>{v === 0 ? '—' : <Figure figure={figure} local={local}>{fmt(v)}</Figure>}</span>
 }
 
 export default function PeriodsClient({
@@ -251,15 +257,23 @@ export default function PeriodsClient({
             <div className="text-xs font-bold opacity-90">{currentPeriod?.label || '—'}</div>
           </div>
           {[
-            { label: 'Live EFC',        val: fmt(liveKpis.efc) },
-            { label: 'Forecast margin', val: fmt(liveKpis.forecastMargin), col: liveKpis.forecastMargin >= 0 ? '#34d399' : '#ff9a9a' },
-            { label: 'Margin %',        val: (liveKpis.forecastMarginPct * 100).toFixed(1) + '%', col: liveKpis.forecastMarginPct >= 0 ? '#34d399' : '#ff9a9a' },
-            { label: 'Total CTD',       val: fmt(liveKpis.totalCtd) },
-            { label: 'Cash position',   val: fmt(liveKpis.cashPosition) },
-          ].map(k => (
+            { label: 'Live EFC',        val: fmt(liveKpis.efc), figure: 'efc' as const },
+            { label: 'Forecast margin', val: fmt(liveKpis.forecastMargin), col: liveKpis.forecastMargin >= 0 ? '#34d399' : '#ff9a9a', figure: 'forecastMargin' as const },
+            { label: 'Margin %',        val: (liveKpis.forecastMarginPct * 100).toFixed(1) + '%', col: liveKpis.forecastMarginPct >= 0 ? '#34d399' : '#ff9a9a',
+              local: (): Buildup => {
+                const sum = liveKpis.forecastMarginPct ? liveKpis.forecastMargin / liveKpis.forecastMarginPct : 0
+                return sumOf('Margin %', 'Whole project', [
+                  ['',  'Forecast margin', liveKpis.forecastMargin, { drill: { figure: 'forecastMargin' } }],
+                  ['/', 'Projected contract sum', sum, { drill: { figure: 'projectedSum' } }],
+                  ['=', 'Margin %', liveKpis.forecastMarginPct, { text: (liveKpis.forecastMarginPct * 100).toFixed(1) + '%' }],
+                ], { valueText: (liveKpis.forecastMarginPct * 100).toFixed(1) + '%' })
+              } },
+            { label: 'Total CTD',       val: fmt(liveKpis.totalCtd), figure: 'actuals' as const },
+            { label: 'Cash position',   val: fmt(liveKpis.cashPosition), figure: 'cashPosition' as const },
+          ].map((k: { label: string; val: string; col?: string; figure?: 'efc' | 'forecastMargin' | 'actuals' | 'cashPosition'; local?: () => Buildup }) => (
             <div key={k.label} className="text-white">
               <div className="text-[10px] uppercase tracking-wide opacity-60">{k.label}</div>
-              <div className="text-sm font-bold tabular-nums" style={{ color: k.col || 'white' }}>{k.val}</div>
+              <div className="text-sm font-bold tabular-nums" style={{ color: k.col || 'white' }}><Figure figure={k.figure} local={k.local}>{k.val}</Figure></div>
             </div>
           ))}
           <div className="ml-auto">
@@ -313,6 +327,13 @@ export default function PeriodsClient({
                 const claimed= isCurrent && liveKpis ? liveKpis.totalClaimed    : p.totalClaimed
                 const cash   = isCurrent && liveKpis ? liveKpis.cashPosition    : p.cashPosition
 
+                // A live figure opens its build-up, a locked one is the snapshot taken at lock
+                const live = isCurrent && !!liveKpis
+                const snap = (title: string, value: number | null) => live || value == null ? undefined : (): Buildup => ({
+                  title, scope: p.label, value,
+                  note: isLocked ? 'Snapshot taken when the period was locked. It no longer moves.' : 'Saved with the period.' })
+                const names: [string, string] = [p.label, prior?.label ?? 'period before']
+
                 const priorEfc    = prior ? (prior.efc            ?? null) : null
                 const priorMargin = prior ? (prior.forecastMargin ?? null) : null
                 const priorCtd    = prior ? (prior.totalCtd       ?? null) : null
@@ -342,13 +363,13 @@ export default function PeriodsClient({
                       )}
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Money v={efc} cls="text-[#5b626e] font-semibold" />
+                      <Money v={efc} cls="text-[#5b626e] font-semibold" figure={live ? 'efc' : undefined} local={snap('EFC', efc)} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Delta current={efc} prior={priorEfc} lowerIsBetter={true} />
+                      <Delta current={efc} prior={priorEfc} lowerIsBetter={true} what="EFC" labels={names} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Money v={margin} cls={margin != null ? (margin >= 0 ? 'text-[#0a8a54] font-semibold' : 'text-[#c8412a] font-semibold') : ''} />
+                      <Money v={margin} cls={margin != null ? (margin >= 0 ? 'text-[#0a8a54] font-semibold' : 'text-[#c8412a] font-semibold') : ''} figure={live ? 'forecastMargin' : undefined} local={snap('Forecast margin', margin)} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       {marginPct != null ? (
@@ -358,19 +379,19 @@ export default function PeriodsClient({
                       ) : <span className="text-on-surface-variant/30">—</span>}
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Delta current={margin} prior={priorMargin} lowerIsBetter={false} />
+                      <Delta current={margin} prior={priorMargin} lowerIsBetter={false} what="Margin" labels={names} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Money v={ctd} cls="text-on-surface-variant" />
+                      <Money v={ctd} cls="text-on-surface-variant" figure={live ? 'actuals' : undefined} local={snap('Cost to date', ctd)} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Delta current={ctd} prior={priorCtd} lowerIsBetter={false} />
+                      <Delta current={ctd} prior={priorCtd} lowerIsBetter={false} what="Cost to date" labels={names} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Money v={claimed} cls="text-on-surface-variant" />
+                      <Money v={claimed} cls="text-on-surface-variant" figure={live ? 'claimed' : undefined} local={snap('Claimed', claimed)} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Money v={cash} cls={cash != null ? (cash >= 0 ? 'text-[#0a8a54]' : 'text-[#c8412a]') : ''} />
+                      <Money v={cash} cls={cash != null ? (cash >= 0 ? 'text-[#0a8a54]' : 'text-[#c8412a]') : ''} figure={live ? 'cashPosition' : undefined} local={snap('Cash position', cash)} />
                     </td>
                   </tr>
                 )

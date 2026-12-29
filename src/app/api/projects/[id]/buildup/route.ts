@@ -20,7 +20,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
   const projR = await db.execute({ sql: 'SELECT terminology FROM projects WHERE id=?', args: [params.id] })
   const terms = parseTerminology((projR.rows[0] as any)?.terminology)
   const out = await getBuildup(params.id,
-    { figure, element: sp.get('element') || undefined, code: sp.get('code') || undefined }, terms)
+    { figure, element: sp.get('element') || undefined, code: sp.get('code') || undefined, id: sp.get('id') || undefined }, terms)
   if (!out) return NextResponse.json({ error: 'No build-up for this figure' }, { status: 404 })
   return NextResponse.json(out)
 }

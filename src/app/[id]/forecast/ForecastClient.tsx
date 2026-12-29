@@ -1,4 +1,6 @@
 'use client'
+import { Figure, sumOf } from '@/components/Figure'
+import type { Buildup } from '@/lib/buildup'
 import { useState, useTransition, useMemo } from 'react'
 import { fmt, pct, clx, STATUS_COLOURS, CATEGORY_COLOURS } from '@/lib/utils'
 import { PageHeader, Badge } from '@/components/ui'
@@ -303,13 +305,19 @@ export default function ForecastClient({ lines, costCodes, variations, elements,
       <div className="bg-primary px-6 py-3 flex items-center gap-6 flex-shrink-0">
         <div className="text-white">
           <span className="text-xs opacity-70 uppercase tracking-wide mr-2">Total EFC</span>
-          <span className="text-xl font-bold tabular-nums">{fmt(totalEfc)}</span>
+          <span className="text-xl font-bold tabular-nums"><Figure local={(): Buildup => {
+            const by = Object.entries(efcByTrade).filter(([, v]) => v)
+            return sumOf(`${terms.forecast} sheet`, 'Whole project', [
+              ...by.map(([trade, v], i) => [i ? '+' : '', trade, v, { drill: { figure: 'forecast', element: trade } }] as any),
+              ['=', 'Total', totalEfc],
+            ], { rule: 'Sum of the lines on this sheet, by element' })
+          }}>{fmt(totalEfc)}</Figure></span>
         </div>
         <div className="flex-1 flex items-center gap-3 overflow-x-auto">
           {Object.entries(efcByTrade).filter(([,v]) => v > 0).map(([trade, val]) => (
             <div key={trade} className="bg-white/10 rounded px-3 py-1 flex-shrink-0">
               <div className="text-[10px] text-white/60">{trade}</div>
-              <div className="text-xs text-white font-bold tabular-nums">{fmt(val)}</div>
+              <div className="text-xs text-white font-bold tabular-nums"><Figure figure="forecast" element={trade}>{fmt(val)}</Figure></div>
             </div>
           ))}
         </div>

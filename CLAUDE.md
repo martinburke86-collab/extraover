@@ -49,7 +49,11 @@ and value, so treat every change as a production change.
 - `src/lib/buildup.ts` `getBuildup()` is the build-up of a figure: its sum and
   its lines. `<Figure figure=... element=...>` from `src/components/Figure.tsx`
   makes a number open that pane. Wrap every new derived figure in it, and add
-  new figures to `getBuildup`, never work a sum out in the pane
+  new figures to `getBuildup`, never work a sum out in the pane. A figure the
+  page itself derives from what is on screen (a row total, a month, a typed
+  sheet not yet saved) passes `<Figure local={() => sumOf(...)}>` built from
+  the same variables the cell shows (v64). A locked period figure is a
+  snapshot and says so
 - Element budgets are written by the `elements` route (Budget page) only. The
   `trades` route ignores a budget and changes only the fields it is sent
 - `src/app/[id]/LayoutClient.tsx` sidebar. The version label is `src/lib/version.ts`
@@ -135,7 +139,7 @@ for them, and add a health check when two sources can drift.
 
 ### 5. Release discipline
 Every release that goes to main:
-- Bumps `VERSION` in `src/lib/version.ts` (currently `v63`) to the next
+- Bumps `VERSION` in `src/lib/version.ts` (currently `v64`) to the next
   number. The sidebar and the login page both read it.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.

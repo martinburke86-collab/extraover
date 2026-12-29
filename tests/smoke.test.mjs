@@ -197,6 +197,25 @@ test('every build-up matches the figure on screen, to the cent', async () => {
     near(sum(trades, t => t.finalValue), kpis.projectedSum, 'projected value total')
     near(sum(trades, t => t.projectedPL), kpis.forecastMargin, 'projected P/L total')
     near((await get('figure=forecastMargin')).value, kpis.forecastMargin, 'forecast margin')
+    // v64: the rest of the dashboard opens too, and each pane lands on the dashboard figure
+    const whole = { contractSum: kpis.contractSum, originalBudget: kpis.originalBudget, originalMargin: kpis.originalMargin,
+      claimed: kpis.totalClaimed, certified: kpis.cumulCertified, received: kpis.revenueReceived, paid: kpis.totalPaid,
+      actuals: kpis.actualsTotal, overUnder: kpis.overUnderClaim, cashPosition: kpis.cashPosition,
+      employerRetention: kpis.employerRetention, subRetention: kpis.subRetentionHeld,
+      netRetention: kpis.employerRetention - kpis.subRetentionHeld, approvedVars: kpis.approvedVars, expectedUnapproved: kpis.expectedVars - kpis.approvedVars, budgetVariance: sum(trades, t => t.budget) - kpis.efc }
+    for (const [figure, want] of Object.entries(whole)) {
+      const b = await get(`figure=${figure}`)
+      near(b.value, want, figure)
+      if (b.parts) near(b.parts.at(-1).value, b.value, `${figure} parts`)
+      if (b.table?.total) near(last(b.table), b.value, `${figure} rows`)
+    }
+    await get('figure=wip')
+    for (const t of trades) near((await get(`figure=budgetVariance&element=${encodeURIComponent(t.trade)}`)).value, t.budget - t.efc, `variance ${t.trade}`)
+    // A variation's coded cost is the lines tagged to it, as the register shows it
+    const vars = (await owner.get(`/api/projects/${id}/variations`)).json
+    for (const v of (Array.isArray(vars) ? vars : vars.variations ?? [])) {
+      near((await get(`figure=variationCost&id=${v.id}`)).value, Number(v.coded_cost) || 0, `coded cost ${v.ref}`)
+    }
   }
   // Hand worked: 200,000 contract sum shared 100,000 : 50,000 by budget, less EFC of 100,000 and 60,000
   const by = Object.fromEntries((await dash(hand)).trades.map(t => [t.trade, t]))
