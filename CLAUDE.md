@@ -51,7 +51,7 @@ and value, so treat every change as a production change.
   new figures to `getBuildup`, never work a sum out in the pane
 - Element budgets are written by the `elements` route (Budget page) only. The
   `trades` route ignores a budget and changes only the fields it is sent
-- `src/app/[id]/LayoutClient.tsx` sidebar, including the version label
+- `src/app/[id]/LayoutClient.tsx` sidebar. The version label is `src/lib/version.ts`
 
 ## Non-negotiable rules
 ### 1. Committed means REMAINING commitment
@@ -103,11 +103,23 @@ Write `lump_basis` on every `prelim_items` INSERT.
   source of truth; `projects.approved_vars` only applies to register-less
   projects. Every screen showing approved variations must read the same value.
 
+- Each variation holds three values (v62), worked out only in
+  `src/lib/variationValue.ts`: Claimed (`income_value`), Approved
+  (`approved_value`, blank on an Approved variation means the whole claim) and
+  Expected recovery (`expected_recovery`, blank means nothing beyond what is
+  approved). Approved status makes expected recovery the approved value,
+  Rejected makes both nil. Never read these columns raw.
+- Projected contract sum = contract sum + expected recovery on every
+  variation. It equals the adjusted sum until someone enters an expected value.
+- Unapproved value is counted only as income. Its cost reaches EFC through
+  lines coded to the VO, and a check warns when value is counted with no cost.
+
 Projected P/L = projected final value less EFC (v61). Projected final value is
-the adjusted contract sum, shared to elements by budget (by EFC when no budgets
-are set) in `getTradeSummaries`, so the elements add up to the dashboard's
-forecast margin. Value certified to date never feeds a projected figure.
-`getAdjustedSum()` is the only place the adjusted contract sum is worked out.
+the projected contract sum (v62), shared to elements by budget (by EFC when no
+budgets are set) in `getTradeSummaries`, so the elements add up to the
+dashboard's forecast margin. Value certified to date never feeds a projected
+figure. `getAdjustedSum()` is the only place the adjusted and projected
+contract sums are worked out. Margin and margin % are on the projected sum.
 
 ### 4. Enter once, at the lowest level
 Every figure is entered once, at the lowest level it exists (cost code line,
@@ -119,8 +131,8 @@ for them, and add a health check when two sources can drift.
 
 ### 5. Release discipline
 Every release that goes to main:
-- Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v61`) to the next number.
+- Bumps `VERSION` in `src/lib/version.ts` (currently `v62`) to the next
+  number. The sidebar and the login page both read it.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 

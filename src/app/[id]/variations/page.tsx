@@ -25,6 +25,8 @@ export default async function VariationsPage(props: { params: Promise<{ id: stri
     date_submitted:  v.date_submitted ? String(v.date_submitted) : null,
     date_approved:   v.date_approved  ? String(v.date_approved)  : null,
     income_value:    Number(v.income_value)  || 0,
+    approved_value:    v.approved_value    == null ? null : Number(v.approved_value),
+    expected_recovery: v.expected_recovery == null ? null : Number(v.expected_recovery),
     cost_estimate:   Number(v.cost_estimate) || 0,
     cost_actual:     Number(v.cost_actual)   || 0,
     pct_complete:    Number(v.pct_complete)  || 0,

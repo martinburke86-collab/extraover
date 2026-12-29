@@ -5,11 +5,12 @@
 // that the engine does not already hold.
 import { db } from './db'
 import { getTradeSummaries, getDashboardKPIs, getPrelimItems, type TradeSummary } from './calculations'
+import { approvedValue, claimedValue, expectedRecovery } from './variationValue'
 import { DEFAULT_TERMS, type Terms } from './terminology'
 
 export const FIGURES = [
   'budget', 'finalValue', 'posted', 'accruals', 'ctd', 'committed', 'forecast',
-  'uncommitted', 'efc', 'pl', 'leftToSpend', 'adjustedSum', 'forecastMargin',
+  'uncommitted', 'efc', 'pl', 'leftToSpend', 'adjustedSum', 'projectedSum', 'forecastMargin',
 ] as const
 export type FigureKey = typeof FIGURES[number]
 
@@ -59,30 +60,63 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     budget: 'Budget', finalValue: 'Projected Value', posted: 'Posted cost', accruals: 'Accruals',
     ctd: terms.costToDate, committed: terms.committed, forecast: `${terms.forecast} sheet`,
     uncommitted: 'Uncommitted', efc: 'EFC', pl: 'Projected P/L', leftToSpend: 'Left to spend',
-    adjustedSum: 'Adjusted Contract Sum', forecastMargin: 'Forecast Margin',
+    adjustedSum: 'Adjusted Contract Sum', projectedSum: 'Projected Contract Sum',
+    forecastMargin: 'Forecast Margin',
   }
   const title = TITLE[figure]
 
   // ── Project figures on the dashboard ─────────────────────────────────────
-  if (figure === 'adjustedSum' || figure === 'forecastMargin') {
+  if (figure === 'adjustedSum' || figure === 'projectedSum' || figure === 'forecastMargin') {
     const k = await getDashboardKPIs(projectId)
     if (figure === 'forecastMargin') return {
       title, scope: 'Whole project', value: k.forecastMargin,
-      rule: 'Adjusted Contract Sum less EFC',
+      rule: 'Projected Contract Sum less EFC',
       parts: [
-        { op: '',  label: 'Adjusted Contract Sum', value: k.adjustedSum, drill: { figure: 'adjustedSum' } },
+        { op: '',  label: 'Projected Contract Sum', value: k.projectedSum, drill: { figure: 'projectedSum' } },
         { op: '-', label: 'EFC', value: k.efc, drill: { figure: 'efc' } },
         { op: '=', label: title, value: k.forecastMargin },
       ],
     }
     const vars = await db.execute({
-      sql: `SELECT ref, description, status, income_value FROM variations
-            WHERE project_id=? AND status='Approved' ORDER BY ref`,
+      sql: `SELECT ref, description, status, income_value, approved_value, expected_recovery FROM variations
+            WHERE project_id=? ORDER BY ref`,
       args: [projectId],
     })
-    const count = await db.execute({ sql: 'SELECT COUNT(*) AS n FROM variations WHERE project_id=?', args: [projectId] })
-    const hasRegister = n((count.rows[0] as any)?.n) > 0
-    const rows = vars.rows as any[]
+    const all = vars.rows as any[]
+    const hasRegister = all.length > 0
+    const source = hasRegister
+      ? { label: `Open ${terms.variations}`, href: `${base}/variations` }
+      : { label: 'Open Settings', href: `${base}/settings` }
+
+    if (figure === 'projectedSum') {
+      // Every variation that carries a value, so the table adds to the
+      // expected recovery and shows what is still unapproved in it
+      const rows = all.filter(r => claimedValue(r) || approvedValue(r) || expectedRecovery(r))
+      const notApproved = k.expectedVars - k.approvedVars
+      return {
+        title, scope: 'Whole project', value: k.projectedSum,
+        rule: 'Adjusted Contract Sum plus expected recovery not yet approved',
+        note: hasRegister ? 'Expected recovery is entered on the register. Blank counts only what is approved.' : undefined,
+        parts: [
+          { op: '',  label: 'Adjusted Contract Sum', value: k.adjustedSum, drill: { figure: 'adjustedSum' } },
+          { op: '+', label: 'Expected, not yet approved', value: notApproved,
+            note: hasRegister ? 'Expected recovery less approved' : 'No register yet' },
+          { op: '=', label: title, value: k.projectedSum },
+        ],
+        table: hasRegister ? {
+          columns: [{ label: 'Ref', mono: true }, { label: 'Description' }, { label: 'Status' },
+            { label: 'Claimed', right: true }, { label: 'Approved', right: true },
+            { label: 'Expected', right: true }, { label: 'Not yet approved', right: true }],
+          rows: rows.map(r => ({ cells: [String(r.ref), String(r.description ?? ''), String(r.status ?? ''),
+            claimedValue(r), approvedValue(r), expectedRecovery(r), expectedRecovery(r) - approvedValue(r)] })),
+          total: ['Total', null, null, sum(rows, claimedValue), sum(rows, approvedValue),
+            sum(rows, expectedRecovery), sum(rows, r => expectedRecovery(r) - approvedValue(r))],
+        } : undefined,
+        source,
+      }
+    }
+
+    const rows = all.filter(r => approvedValue(r) !== 0)
     return {
       title, scope: 'Whole project', value: k.adjustedSum,
       rule: 'Contract sum plus approved variations',
@@ -93,18 +127,16 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
         { op: '=', label: title, value: k.adjustedSum },
       ],
       table: hasRegister ? {
-        columns: [{ label: 'Ref', mono: true }, { label: 'Description' }, { label: 'Income', right: true }],
-        rows: rows.map(r => ({ cells: [String(r.ref), String(r.description ?? ''), n(r.income_value)] })),
-        total: ['Approved', null, sum(rows, r => n(r.income_value))],
+        columns: [{ label: 'Ref', mono: true }, { label: 'Description' }, { label: 'Approved', right: true }],
+        rows: rows.map(r => ({ cells: [String(r.ref), String(r.description ?? ''), approvedValue(r)] })),
+        total: ['Approved', null, sum(rows, approvedValue)],
       } : undefined,
-      source: hasRegister
-        ? { label: `Open ${terms.variations}`, href: `${base}/variations` }
-        : { label: 'Open Settings', href: `${base}/settings` },
+      source,
     }
   }
 
   const trades = await getTradeSummaries(projectId)
-  const pick: Record<Exclude<FigureKey, 'forecast' | 'adjustedSum' | 'forecastMargin'>, (t: TradeSummary) => number> = {
+  const pick: Record<Exclude<FigureKey, 'forecast' | 'adjustedSum' | 'projectedSum' | 'forecastMargin'>, (t: TradeSummary) => number> = {
     budget: t => t.budget, finalValue: t => t.finalValue, posted: t => t.postedCost,
     accruals: t => t.accruals, ctd: t => t.totalCTD, committed: t => t.committed,
     uncommitted: t => t.uncommitted, efc: t => t.efc, pl: t => t.projectedPL,
@@ -146,8 +178,8 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
         total: ['Total', value],
       },
     }
-    if (figure === 'finalValue') out.rule = 'Adjusted Contract Sum, shared out by budget'
-    if (figure === 'pl') out.rule = 'Adjusted Contract Sum less EFC, by element'
+    if (figure === 'finalValue') out.rule = 'Projected Contract Sum, shared out by budget'
+    if (figure === 'pl') out.rule = 'Projected Contract Sum less EFC, by element'
     return out
   }
 
@@ -167,10 +199,10 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
       const whole = t.valueShare ? t.finalValue / t.valueShare : sum(trades, x => x.finalValue)
       return {
         title, scope: element, value: t.finalValue,
-        rule: `Adjusted Contract Sum x share of ${base}`,
+        rule: `Projected Contract Sum x share of ${base}`,
         note: 'The contract sum is not held by element. Value certified is not used.',
         parts: [
-          { op: '',  label: 'Adjusted Contract Sum', value: whole, drill: { figure: 'adjustedSum' } },
+          { op: '',  label: 'Projected Contract Sum', value: whole, drill: { figure: 'projectedSum' } },
           { op: 'x', label: `Share of total ${base}`, value: t.valueShare, text: `${(t.valueShare * 100).toFixed(2)}%`,
             note: byBudget ? `Budget ${Math.round(t.budget).toLocaleString('en-IE')} of ${Math.round(sum(trades, x => Math.max(0, x.budget))).toLocaleString('en-IE')}` : 'No budgets set' },
           { op: '=', label: title, value: t.finalValue },

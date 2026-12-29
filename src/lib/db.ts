@@ -403,6 +403,11 @@ export async function runMigrations() {
     // v59: how a lump prelim item's Qty x Rate is read. Rows made before v59
     // keep 'remaining', so no existing forecast moves. New rows are written 'total'
     `ALTER TABLE prelim_items ADD COLUMN lump_basis TEXT NOT NULL DEFAULT 'remaining'`,
+    // v62: approved value and expected recovery per variation. Both blank on
+    // existing rows, which reads as before: approved is the claim once the
+    // status is Approved, and nothing unapproved is counted
+    `ALTER TABLE variations ADD COLUMN approved_value REAL`,
+    `ALTER TABLE variations ADD COLUMN expected_recovery REAL`,
   ]
   state.migrationFailures = await applyMigrations(cols)
 }
