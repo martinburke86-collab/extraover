@@ -3,7 +3,8 @@ import { initDB, db } from '@/lib/db'
 import AuditClient from './AuditClient'
 export const dynamic = 'force-dynamic'
 
-export default async function AuditPage({ params }: { params: { id: string } }) {
+export default async function AuditPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const r = await db.execute({

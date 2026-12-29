@@ -7,7 +7,8 @@ import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ChecksPage({ params }: { params: { id: string } }) {
+export default async function ChecksPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const pid = params.id
@@ -70,7 +71,7 @@ export default async function ChecksPage({ params }: { params: { id: string } })
   const oks      = checks.filter(c => c.severity === 'ok').length
   const overall  = errors > 0 ? 'error' : warnings > 0 ? 'warn' : 'ok'
 
-  const sevCfg: Record<Sev, { icon: JSX.Element; rowCls: string; badgeCls: string; label: string }> = {
+  const sevCfg: Record<Sev, { icon: React.JSX.Element; rowCls: string; badgeCls: string; label: string }> = {
     error: { icon: <XCircle size={17} className="text-red-500 flex-shrink-0 mt-0.5" />, rowCls: 'border-red-200',   badgeCls: 'bg-red-100 text-red-700',     label: 'ERRORS: fix before locking the period' },
     warn:  { icon: <AlertCircle size={17} className="text-amber-500 flex-shrink-0 mt-0.5" />, rowCls: 'border-amber-200', badgeCls: 'bg-amber-100 text-amber-700', label: 'WARNINGS: should fix' },
     ok:    { icon: <CheckCircle size={17} className="text-green-500 flex-shrink-0 mt-0.5" />, rowCls: 'border-green-100', badgeCls: 'bg-green-100 text-green-700', label: 'PASSING' },

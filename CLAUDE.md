@@ -6,14 +6,18 @@ and value, so treat every change as a production change.
 
 ## Stack and deployment
 
-- Next.js 14 (App Router), TypeScript, Tailwind, raw `@libsql/client` SQL.
+- Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind, raw `@libsql/client` SQL.
   Prisma is installed but bypassed, do not introduce it.
 - Local dev uses `cvr.db` (SQLite file). Production uses Turso when
   `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set (see `src/lib/db.ts`).
 - Vercel deploys automatically on every push to `main`. A push to main is a
   release, so it must build cleanly.
-- Commands: `npm run dev`, `npm run build`, `npx tsc --noEmit`. There is no
-  test suite or lint script, so typecheck and build before every push.
+- Commands: `npm run dev`, `npm run build`, `npx tsc --noEmit`, `npm test`.
+  Before every push run build, then typecheck, then test, in that order: the
+  tests run the built app and the build writes route types.
+- `npm test` smoke tests every page and API route on a throwaway database
+  (`tests/`). New pages and routes are picked up on their own. Vercel previews
+  use the live database, so test locally, never on a preview.
 
 ## Layout
 
@@ -89,7 +93,7 @@ for them, and add a health check when two sources can drift.
 ### 5. Release discipline
 Every release that goes to main:
 - Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v54`) to the next number.
+  `ExtraOver v55`) to the next number.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 
@@ -114,7 +118,11 @@ Every release that goes to main:
 ## Other conventions
 
 - Audit every money or settings change with `writeAudit` / `auditChanges`.
-- Middleware skips `/api/*`, so every API handler must open with a guard:
+- `params` is a Promise: open every page and route handler with
+  `const params = await props.params`.
+- Every `[id]` page must call `await requireProjectRole(params.id, role)` before
+  it reads data. The layout check does not stop the page itself rendering.
+- `src/proxy.ts` skips `/api/*`, so every API handler must open with a guard:
   `const guard = await requireProjectApi(params.id, 'viewer' | 'editor' |
   'owner'); if (!guard.ok) return guard.res`. GET is viewer, writes are
   editor, settings and project delete are owner. Scope every row lookup by

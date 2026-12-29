@@ -4,7 +4,8 @@ import ForecastClient from './ForecastClient'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ForecastPage({ params }: { params: { id: string } }) {
+export default async function ForecastPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const [linesResult, codesResult, varsResult] = await Promise.all([

@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic'
 const INCOME_LABELS = ['Income - Contract', 'Rent', 'Land Sale', 'Other Income']
 const MANUAL_INCOME_LABELS = ['Rent', 'Land Sale', 'Other Income'] // Income-Contract is auto-calculated
 
-export default async function SCurvePage({ params }: { params: { id: string } }) {
+export default async function SCurvePage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const role = await requireProjectRole(params.id, 'viewer')
   await initDB()  // runs all migrations including cashflow_income_lag
 

@@ -3,7 +3,8 @@ import { initDB, db } from '@/lib/db'
 import SubcontractorsClient from './SubcontractorsClient'
 export const dynamic = 'force-dynamic'
 
-export default async function SubcontractorsPage({ params }: { params: { id: string } }) {
+export default async function SubcontractorsPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const [codesR, varsR, projR, vpR] = await Promise.all([

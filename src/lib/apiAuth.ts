@@ -1,4 +1,4 @@
-// API route guards. The API counterpart of pageAuth.ts: middleware skips
+// API route guards. The API counterpart of pageAuth.ts: proxy.ts skips
 // /api/*, so every route must check the session and project role itself.
 // Returns a ready-made 401/403 response instead of redirecting.
 //

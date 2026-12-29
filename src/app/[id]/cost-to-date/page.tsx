@@ -3,7 +3,8 @@ import { initDB, db } from '@/lib/db'
 import CTDClient from './CTDClient'
 export const dynamic = 'force-dynamic'
 
-export default async function CTDPage({ params }: { params: { id: string } }) {
+export default async function CTDPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const [linesResult, codesResult, varsResult, certSumsResult] = await Promise.all([

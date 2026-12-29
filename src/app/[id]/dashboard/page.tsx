@@ -5,7 +5,8 @@ import DashboardClient from './DashboardClient'
 
 export const dynamic = 'force-dynamic'
 
-export default async function DashboardPage({ params }: { params: { id: string } }) {
+export default async function DashboardPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   // The layout redirect does not stop this page rendering, so it checks access itself
   await requireProjectRole(params.id, 'viewer')
   await initDB()

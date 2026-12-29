@@ -1,6 +1,6 @@
 # CVR Cost Reporting System
 
-A full-stack web application for construction cost reporting — converted from the Excel CVR template. Built with Next.js 14, TypeScript, Tailwind CSS, and SQLite.
+A full-stack web application for construction cost reporting — converted from the Excel CVR template. Built with Next.js 16, TypeScript, Tailwind CSS, and SQLite.
 
 ## Pages
 
@@ -63,7 +63,7 @@ To start fresh with a new project, delete `cvr.db` and run the app — you'll be
 
 ## Tech Stack
 
-- **Next.js 14** (App Router, Server Components, Server Actions)
+- **Next.js 16** (App Router, Server Components, Server Actions)
 - **TypeScript** — strict mode
 - **Tailwind CSS** — with custom brand colour palette
 - **LibSQL** — SQLite file database, no external DB needed

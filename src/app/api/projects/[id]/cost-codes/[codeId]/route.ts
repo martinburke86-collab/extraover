@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { db, initDB } from '@/lib/db'
 import { requireProjectApi } from '@/lib/apiAuth'
 
-export async function PATCH(req: Request, { params }: { params: { id: string; codeId: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string; codeId: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -21,7 +22,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string; co
   return NextResponse.json({ ok: true })
 }
 
-export async function DELETE(_: Request, { params }: { params: { id: string; codeId: string } }) {
+export async function DELETE(_: Request, props: { params: Promise<{ id: string; codeId: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

@@ -4,7 +4,8 @@ import { db, initDB } from '@/lib/db'
 import { auditChanges, auditMoney } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'owner')
   if (!guard.ok) return guard.res
   await initDB()

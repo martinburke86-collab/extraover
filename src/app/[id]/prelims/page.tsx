@@ -4,7 +4,8 @@ import { getPrelimItems, getTradeSummaries, getPrelimsReconciliation } from '@/l
 import PrelimsClient from './PrelimsClient'
 export const dynamic = 'force-dynamic'
 
-export default async function PrelimsPage({ params }: { params: { id: string } }) {
+export default async function PrelimsPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
   const [items, projR, trades] = await Promise.all([

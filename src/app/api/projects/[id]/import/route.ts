@@ -5,7 +5,8 @@ import { requireProjectApi } from '@/lib/apiAuth'
 
 type ImportType = 'cost-codes' | 'committed' | 'forecast' | 'prelims'
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

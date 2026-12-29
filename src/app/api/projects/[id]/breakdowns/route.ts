@@ -30,7 +30,8 @@ async function rowInProject(rowId: unknown, projectId: string) {
 const notFound = () => NextResponse.json({ error: 'Breakdown not found' }, { status: 404 })
 
 // GET /api/projects/[id]/breakdowns?parentId=xxx&parentType=forecast&parentField=total
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'viewer')
   if (!guard.ok) return guard.res
   await initDB()
@@ -57,7 +58,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 }
 
 // POST — add a row
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -83,7 +85,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 }
 
 // PATCH — update a row
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -100,7 +103,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 // DELETE — remove a row
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

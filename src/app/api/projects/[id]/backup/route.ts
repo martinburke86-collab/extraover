@@ -4,7 +4,8 @@ import { requireProjectApi } from '@/lib/apiAuth'
 import { exportProjectBackup } from '@/lib/backup'
 
 // GET: full project backup as JSON, restorable with POST /api/projects/restore
-export async function GET(_: Request, { params }: { params: { id: string } }) {
+export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

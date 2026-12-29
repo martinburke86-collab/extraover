@@ -9,7 +9,8 @@ import { requireProjectApi } from '@/lib/apiAuth'
 // and Committed lines, so the lines stay the single source. Only the amount
 // the lines on that code do not already hold is posted, so nothing is counted
 // twice. The sheet's stored figures on those codes are then cleared.
-export async function POST(_: Request, { params }: { params: { id: string } }) {
+export async function POST(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()

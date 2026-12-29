@@ -106,7 +106,8 @@ function tableSheet(wb: any, name: string, title: string, cols: Col[], rows: any
   return ws
 }
 
-export async function GET(_:Request,{params}:{params:{id:string}}) {
+export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'viewer')
   if (!guard.ok) return guard.res
   await initDB()

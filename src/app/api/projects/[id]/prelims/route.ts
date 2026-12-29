@@ -3,7 +3,8 @@ import { db, initDB, cuid } from '@/lib/db'
 import { getPrelimItems, getTradeSummaries, getPrelimsReconciliation } from '@/lib/calculations'
 import { requireProjectApi } from '@/lib/apiAuth'
 
-export async function GET(_: Request, { params }: { params: { id: string } }) {
+export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'viewer')
   if (!guard.ok) return guard.res
   await initDB()
@@ -25,7 +26,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   return NextResponse.json({ items, weeksElapsed, totalWeeks, sheetOnly: recon.sheetOnly, unlisted: recon.unlisted })
 }
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -47,7 +49,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   return NextResponse.json({ id })
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
@@ -65,7 +68,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   return NextResponse.json({ ok: true })
 }
 
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
