@@ -15,14 +15,7 @@ export default async function PrelimsPage(props: { params: Promise<{ id: string 
   ])
   const recon = await getPrelimsReconciliation(params.id, trades)
   const p = projR.rows[0] as any
-  let weeksElapsed = 0, totalWeeks = 0
-  if (p?.revised_start) {
-    const start  = new Date(p.revised_start)
-    const finish = p.revised_finish ? new Date(p.revised_finish) : new Date()
-    const today  = new Date()
-    weeksElapsed = Math.max(0, Math.floor((today.getTime() - start.getTime()) / (7 * 24 * 60 * 60 * 1000)))
-    totalWeeks   = Math.max(1, Math.ceil((finish.getTime() - start.getTime()) / (7 * 24 * 60 * 60 * 1000)))
-  }
+  const { weeksElapsed, totalWeeks } = recon.programme
   return (
     <PrelimsClient
       items={items}
@@ -33,6 +26,8 @@ export default async function PrelimsPage(props: { params: Promise<{ id: string 
       revisedFinish={p?.revised_finish ?? ''}
       sheetOnly={recon.sheetOnly}
       unlisted={recon.unlisted}
+      programme={recon.programme}
+      drift={recon.drift}
     />
   )
 }

@@ -11,6 +11,8 @@ import BreakdownCell from '@/components/BreakdownCell'
 import CostCodeInput from '@/components/CostCodeInput'
 import GridInput from '@/components/GridInput'
 import { useTerms } from '@/lib/termsContext'
+import { calcPrelimAmount, programmeDrift, asLumpBasis, isWeekly } from '@/lib/prelimCalc'
+import type { PrelimsProgramme, ProgrammeDrift } from '@/lib/prelimCalc'
 
 interface Props {
   items: PrelimItem[]
@@ -21,23 +23,21 @@ interface Props {
   revisedFinish: string
   sheetOnly: PrelimsReconciliation['sheetOnly']
   unlisted: PrelimsReconciliation['unlisted']
+  programme: PrelimsProgramme
+  drift: ProgrammeDrift | null
 }
 
 const SECTIONS = ['Site Management','Welfare & Offices','Establishment','Running Costs','Surveys','Bond & Insurance','Other']
 const UNITS    = ['Weeks','nr','each','m','m²','m³','t','Item','Months']
 
+// Same formula as the dashboard engine (prelimCalc.ts), never a copy of it
 function calcAmount(item: Partial<PrelimItem>, weeksElapsed: number): number {
-  const qty  = item.qty  ?? 1
-  const rate = item.rate ?? 0
-  const util = (item.utilisation_pct ?? 100) / 100
-  const sw   = item.start_week  ?? 1
-  const fw   = item.finish_week ?? 1
-  if ((item.unit ?? 'Weeks').toLowerCase() === 'weeks') {
-    const cur  = Math.max(weeksElapsed, sw - 1)
-    const rem  = Math.max(0, fw - cur)
-    return qty * rate * rem * util
-  }
-  return qty * rate * util
+  return calcPrelimAmount({
+    qty: item.qty ?? 1, unit: item.unit ?? 'Weeks', rate: item.rate ?? 0,
+    utilisation_pct: item.utilisation_pct ?? 100,
+    start_week: item.start_week ?? 1, finish_week: item.finish_week ?? 1,
+    lump_basis: item.lump_basis, ctd: item.ctd ?? 0, committed: item.committed ?? 0,
+  }, weeksElapsed)
 }
 function calcPFC(item: Partial<PrelimItem>, weeksElapsed: number): number {
   return (item.ctd ?? 0) + (item.committed ?? 0) + calcAmount(item, weeksElapsed)
@@ -60,7 +60,7 @@ function IntInput({ value, onSave, min, max, w = 'w-14' }: {
   )
 }
 
-export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks, projectId, revisedStart, revisedFinish, sheetOnly: initialSheetOnly, unlisted: initialUnlisted }: Props) {
+export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks, projectId, revisedStart, revisedFinish, sheetOnly: initialSheetOnly, unlisted: initialUnlisted, programme }: Props) {
   const terms = useTerms()
   const router      = useRouter()
   const [, start]   = useTransition()
@@ -70,13 +70,29 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
   const [templateLoading, setTplLoad] = useState(false)
   const [newItem, setNewItem]     = useState<Partial<PrelimItem>>({
     section: 'Site Management', unit: 'Weeks', qty: 1, rate: 0,
-    utilisation_pct: 100, start_week: 1, finish_week: totalWeeks,
+    utilisation_pct: 100, start_week: 1, finish_week: totalWeeks, lump_basis: 'total',
   })
   const tableNav = useGridNav()
   const [showUpload, setShowUpload] = useState(false)
   const [sheetOnly, setSheetOnly] = useState(initialSheetOnly)
   const [unlisted, setUnlisted]   = useState(initialUnlisted)
   const [posting, setPosting]     = useState(false)
+  const [moving, setMoving]       = useState(false)
+  // Worked out from the rows on screen, so it follows every finish week edit
+  const drift = useMemo(() => programmeDrift(items, totalWeeks, weeksElapsed), [items, totalWeeks, weeksElapsed])
+
+  async function moveToProgramme() {
+    if (!drift) return
+    const n = drift.ids.length
+    if (!confirm(`${n} weekly item${n > 1 ? 's' : ''} move to week ${drift.to}. Uncommitted ${drift.effect >= 0 ? 'rises' : 'falls'} by ${fmt(Math.abs(drift.effect))}.`)) return
+    setMoving(true)
+    await fetch(`/api/projects/${projectId}/prelims/align`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: drift.to }),
+    })
+    await reloadItems()
+    setMoving(false)
+    start(() => router.refresh())
+  }
 
   // CTD and Committed are read from the lines on each item's cost code, so
   // re-read them after anything that changes which lines an item picks up.
@@ -193,12 +209,13 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
       vs_budget: 0, sort_order: p.length,
     }])
     setAdding(false)
-    setNewItem({ section:'Site Management', unit:'Weeks', qty:1, rate:0, utilisation_pct:100, start_week:1, finish_week:totalWeeks })
+    setNewItem({ section:'Site Management', unit:'Weeks', qty:1, rate:0, utilisation_pct:100, start_week:1, finish_week:totalWeeks, lump_basis:'total' })
     await refreshDerived()
     start(() => router.refresh())
   }
 
-  const isWeeks = (u: string) => u.toLowerCase() === 'weeks'
+  const isWeeks = isWeekly
+  const asAt = new Date(programme.asAt).toLocaleDateString('en-IE', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
   const weeksRem = Math.max(0, totalWeeks - weeksElapsed)
 
   // Column header styles
@@ -215,7 +232,7 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
         title={terms.prelims}
-        subtitle={`Week ${weeksElapsed} of ${totalWeeks} · ${weeksRem} weeks remaining`}
+        subtitle={`Week ${weeksElapsed} of ${totalWeeks} · ${weeksRem} weeks remaining · as at ${asAt}${programme.held ? ', period end' : ''}`}
         actions={
           <div className="flex items-center gap-2">
             <div className="text-xs px-3 py-1.5 rounded font-semibold" style={{ background: '#fcf2e2', color: '#7F4500' }}>
@@ -274,6 +291,24 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
         </div>
       </div>
 
+      {/* Weekly items out of step with the programme. Nothing moves until the QS says so */}
+      {drift && (
+        <div className="flex-shrink-0 border-b px-6 py-2.5 flex items-center gap-4 text-xs" style={{ background: '#FEF3C7', color: '#92400e' }}>
+          <div className="flex-1">
+            <span className="font-bold" style={{ color: '#b6740a' }}>
+              {drift.kind === 'beyond'
+                ? `${drift.ids.length} weekly item${drift.ids.length > 1 ? 's' : ''} run past week ${drift.to}, the programme end.`
+                : `Weekly items stop at week ${drift.from}. The programme runs to week ${drift.to}.`}
+            </span>{' '}
+            Moving {drift.ids.length > 1 ? 'them' : 'it'} {drift.effect >= 0 ? 'adds' : 'takes off'} {fmt(Math.abs(drift.effect))}.
+          </div>
+          <button onClick={moveToProgramme} disabled={moving}
+            className="flex-shrink-0 px-3 py-1.5 rounded text-xs font-semibold text-white bg-primary hover:bg-primary-dim disabled:opacity-50">
+            {moving ? 'Moving…' : `Move to week ${drift.to}`}
+          </button>
+        </div>
+      )}
+
       {/* Pre-v51 figures typed on the sheet that are not on the lines */}
       {sheetOnly.length > 0 && (
         <div className="flex-shrink-0 border-b px-6 py-2.5 flex items-center gap-4 text-xs" style={{ background: '#FEF3C7', color: '#92400e' }}>
@@ -323,7 +358,7 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
               <TH bg="#2d6a1c" right top={32}>Qty</TH>
               <TH bg="#2d6a1c" top={32}>Unit</TH>
               <TH bg="#2d6a1c" right top={32}>Rate</TH>
-              <TH bg="#2d6a1c" right top={32}>Wks (start–end)</TH>
+              <TH bg="#2d6a1c" right top={32}>Wks / Basis</TH>
               <TH bg="#7F4500" right top={32}>Uncommitted</TH>
               <TH bg="#7F4500" right top={32}>Proj Final Cost</TH>
               <TH bg="#7F4500" right top={32}>▲ vs Budget</TH>
@@ -555,7 +590,16 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
                               onSave={v => updAndSave(item.id, 'finish_week', v)} />
                             <span className="text-[10px] text-gray-400 ml-0.5 whitespace-nowrap">({rem}rem)</span>
                           </div>
-                        ) : <span className="text-gray-300 text-xs px-2">–</span>}
+                        ) : (
+                          <select value={asLumpBasis(item.lump_basis)}
+                            title={asLumpBasis(item.lump_basis) === 'total' ? 'Rate less cost and orders' : 'Rate is still to spend'}
+                            onChange={e => updAndSave(item.id, 'lump_basis', e.target.value)}
+                            className="border border-gray-200 rounded px-1 py-0.5 text-xs focus:outline-none"
+                            style={{ background: '#eef2ff' }}>
+                            <option value="total">Total</option>
+                            <option value="remaining">To go</option>
+                          </select>
+                        )}
                       </td>
 
                       {/* Uncommitted amount */}
@@ -632,7 +676,7 @@ export default function PrelimsClient({ items: initial, weeksElapsed, totalWeeks
 
       <div className="flex-shrink-0 bg-white border-t px-6 py-2 flex items-center gap-6 text-[10px] text-gray-400">
         <span>Tab or arrows to move · Enter moves down</span>
-        <span>Uncommitted = Qty × Rate × Weeks left × Util%&nbsp;&nbsp;|&nbsp;&nbsp;Proj Final Cost = CTD + Committed + Uncommitted</span>
+        <span>Weekly: Qty × Rate × Weeks left × Util%, less Committed&nbsp;&nbsp;|&nbsp;&nbsp;Total: Qty × Rate, less CTD and Committed&nbsp;&nbsp;|&nbsp;&nbsp;To go: Qty × Rate&nbsp;&nbsp;|&nbsp;&nbsp;Proj Final Cost = CTD + Committed + Uncommitted</span>
       </div>
 
       {showUpload && (

@@ -252,6 +252,48 @@ export function runHealthChecks(
     })
   }
 
+  // Weekly items out of step with the programme length. The QS owns each
+  // finish week, so this reports the money and the sheet offers the move.
+  const drift = extras?.prelims?.drift
+  if (usesSheet && drift) {
+    const n = drift.ids.length, items = `${n} weekly item${n > 1 ? 's' : ''}`
+    const money = `${drift.effect >= 0 ? 'adds' : 'takes off'} ${eur(Math.abs(drift.effect))}`
+    issues.push({
+      id: 'prelims-programme-weeks', severity: 'warning',
+      title: drift.kind === 'beyond'
+        ? `Weekly prelims run past the programme end, week ${drift.to}`
+        : `Weekly prelims stop at week ${drift.from}, the programme runs to week ${drift.to}`,
+      detail: drift.kind === 'beyond'
+        ? `${items} finish after week ${drift.to}. Moving them to week ${drift.to} ${money}. Review the finish weeks on the prelims sheet.`
+        : `${items} finish at week ${drift.from}. Moving them to week ${drift.to} ${money}. Review the finish weeks on the prelims sheet.`,
+      href: 'prelims',
+    })
+  }
+
+  // Lump items still carrying their whole budget after cost has landed
+  const lumpTwice = extras?.prelims?.lumpTwice ?? []
+  if (usesSheet && lumpTwice.length > 0) {
+    const amt = lumpTwice.reduce((s, x) => s + Math.min(x.landed, x.toGo), 0)
+    issues.push({
+      id: 'prelims-lump-twice', severity: 'warning',
+      title: `${eur(amt)} of lump prelims cost may be counted twice`,
+      detail: `${codeList(lumpTwice)} ${lumpTwice.length > 1 ? 'have' : 'has'} cost or orders and still ${lumpTwice.length > 1 ? 'carry their' : 'carries its'} whole budget to spend. Set the basis to Total, or cut the rate.`,
+      href: 'prelims',
+    })
+  }
+
+  // Weeks held at a report period end that has passed
+  const programme = extras?.prelims?.programme
+  if (usesSheet && programme?.held) {
+    const d = new Date(programme.asAt).toLocaleDateString('en-IE', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    issues.push({
+      id: 'prelims-period-ended', severity: 'info',
+      title: `Prelims weeks are counted to ${d}`,
+      detail: 'The report period has ended, so weeks left are held at its end date. Lock the period to move on.',
+      href: 'periods',
+    })
+  }
+
   const otherElement = extras?.prelims?.otherElement ?? []
   if (otherElement.length > 0) {
     issues.push({

@@ -94,8 +94,8 @@ export async function createProject(
         sql:`INSERT INTO prelim_items
                (id, project_id, sort_order, stage, section, description, cost_code,
                 budget, ctd, committed, utilisation_pct, qty, unit, rate,
-                start_week, finish_week, notes)
-             VALUES (?,?,?,?,?,?,?,0,0,0,100,1,?,0,1,52,NULL)`,
+                start_week, finish_week, notes, lump_basis)
+             VALUES (?,?,?,?,?,?,?,0,0,0,100,1,?,0,1,52,NULL,'total')`,
         args:[cuid(),id,i,'Construction',sec,desc,code,unit],
       })
     }
