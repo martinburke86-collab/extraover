@@ -30,7 +30,11 @@ and value, so treat every change as a production change.
 - `src/lib/calculations.ts` trade summaries and dashboard KPI engine
 - `src/lib/healthCheck.ts` reconciliation checks (dashboard, pre-lock gate)
 - `src/lib/projectHealth.ts` `getProjectHealth()` gathers the facts and runs those
-  checks. The dashboard and the lock route both use it, never assemble them again
+  checks. The dashboard, portfolio, Checks page and lock route all use it, never
+  assemble them again
+- `src/lib/elements.ts` `removeElement()` is the only way to delete an element
+  (refused while its codes carry cost); `codesOffElement()` feeds the check.
+  A cost code may only sit on one of the project's elements
 - `src/lib/orphanLines.ts` lines whose cost code was deleted. Checks lists them
   and `api/.../orphan-lines` moves them to a valid code
 - `CATEGORIES` / `matchCategory` in `src/lib/utils.ts` are the only category list
@@ -70,7 +74,7 @@ cost code (v51). Never write `prelim_items.ctd` / `committed` from input.
   `variation_id` was added. Applies to routes, importer and seeds alike.
 - Schema changes go in `runMigrations()` in `src/lib/db.ts` as
   `ALTER TABLE ... ADD COLUMN` (or `CREATE TABLE IF NOT EXISTS`) appended to
-  the list. They run on every cold start and must be idempotent. New columns
+  the list. They run once per cold start (`initDB` is memoised) and must be idempotent. New columns
   must be nullable or have a DEFAULT.
 - Never require a Turso reseed, drop tables, or rewrite existing rows to
   ship a release. Production data must survive every deploy.
@@ -126,6 +130,10 @@ Every release that goes to main:
 - Audit every money or settings change with `writeAudit` / `auditChanges`.
 - `params` is a Promise: open every page and route handler with
   `const params = await props.params`.
+- Every page under `/admin` must call `await requireGlobalOwner()` first, for
+  the same reason as the next rule.
+- The session cookie holds only the user id. `getSession()` reads name and role
+  from the users table on every request. Never trust a role from the cookie.
 - Every `[id]` page must call `await requireProjectRole(params.id, role)` before
   it reads data. The layout check does not stop the page itself rendering.
 - `src/proxy.ts` skips `/api/*`, so every API handler must open with a guard:

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createClient } from '@libsql/client'
-import { start, ROOT } from './server.mjs'
+import { createHmac } from 'node:crypto'
+import { start, ROOT, SECRET } from './server.mjs'
 
 const APP = path.join(ROOT, 'src', 'app')
 const filesNamed = name => readdirSync(APP, { recursive: true }).map(String).filter(f => path.basename(f) === name)
@@ -82,9 +83,53 @@ test('no project data reaches a user without access', async t => {
     })
 })
 
-test('every project page checks access itself', () => {
-  for (const { file, url } of filesNamed('page.tsx').filter(p => p.url.startsWith('/[id]')))
-    assert.match(readFileSync(file, 'utf8'), /await requireProjectRole\(/, url)
+test('every project page checks access before it reads data', () => {
+  for (const { file, url } of filesNamed('page.tsx').filter(p => p.url.startsWith('/[id]'))) {
+    const src = readFileSync(file, 'utf8')
+    const check = src.indexOf('await requireProjectRole(')
+    const read = src.search(/\bdb\.(execute|batch)\(|await (?!getSession\b)(get|load)[A-Z]\w*\(/)
+    assert.ok(check > 0, `${url} has no access check`)
+    assert.ok(read === -1 || check < read, `${url} reads data before its access check`)
+  }
+})
+
+test('administrator pages reach administrators only', async t => {
+  // The admin layout check alone does not stop the page rendering its data
+  const invalid = app.client('eo_session=invalid')
+  for (const url of PAGES.filter(u => u.startsWith('/admin') && u !== '/admin/setup'))
+    for (const [who, c] of [['project member', viewer], ['no access', outsider], ['invalid session', invalid]]) await t.test(`${url}, ${who}`, async () => {
+      const r = await c.get(url)
+      assert.equal(r.status, 307)
+      const found = r.text.match(/owner@example\.com|outsider@example\.com|Harbour View|global_role|globalRole/)
+      assert.ok(!found, `response contains "${found}"`)
+    })
+  assert.equal((await owner.get('/admin/users')).status, 200)
+  for (const { file, url } of filesNamed('page.tsx').filter(p => p.url.startsWith('/admin') && p.url !== '/admin/setup'))
+    assert.match(readFileSync(file, 'utf8'), /await requireGlobalOwner\(/, url)
+  // First-run setup cannot be used again to add an administrator
+  assert.equal((await anon.post('/api/admin/users', { _setup: true, name: 'x', email: 'x@example.com', password: app.PASSWORD, globalRole: 'owner' })).status, 403)
+})
+
+test('members get what their role allows, no more and no less', async () => {
+  const p = (await owner.post('/api/projects', { name: 'Roles', code: 'RO', contractSum: 1000, selectedElements: ['Roof'], budgets: { Roof: 1000 } })).json.id
+  assert.equal((await owner.post('/api/admin/users', { name: 'editor', email: 'editor@example.com', password: app.PASSWORD, globalRole: 'user' })).status, 200)
+  const ids = Object.fromEntries((await owner.get('/api/admin/users')).json.users.map(u => [u.email.split('@')[0], u.id]))
+  for (const role of ['editor', 'viewer'])
+    assert.equal((await owner.put('/api/admin/user-projects', { userId: ids[role], projectId: p, role })).status, 200)
+  const editor = await app.signIn('editor@example.com'), url = `/api/projects/${p}`
+  const code = n => ({ code: n, description: n, trade: 'Roof' })
+  assert.equal((await editor.get(`${url}/dashboard`)).status, 200)
+  assert.equal((await editor.get(`/${p}/dashboard`)).status, 200)
+  assert.equal((await editor.post(`${url}/cost-codes`, code('E1'))).status, 200)
+  assert.equal((await editor.patch(`${url}/settings`, { name: 'Renamed' })).status, 403)
+  assert.equal((await editor.del('/api/projects', { id: p })).status, 403)
+  assert.equal((await editor.get('/api/admin/users')).status, 403)
+  assert.equal((await viewer.get(`${url}/dashboard`)).status, 200)
+  assert.equal((await viewer.post(`${url}/cost-codes`, code('V1'))).status, 403)
+  assert.equal((await outsider.get(`${url}/dashboard`)).status, 403)
+  // Membership is per project: the editor has no way into another one
+  assert.equal((await editor.get(`/api/projects/${hand}/dashboard`)).status, 403)
+  assert.deepEqual((await editor.get('/api/projects')).json.map(x => x.id), [p])
 })
 
 test('every API read works for the owner', async t => {
@@ -122,10 +167,16 @@ test('EFC = Cost to Date + Committed + Uncommitted, to the euro', async () => {
 })
 
 test('invoicing an order moves cost without changing EFC', async () => {
+  // Roof is over budget, so its EFC is cost plus committed: counting the
+  // invoiced 10,000 twice would show here. Frame has headroom and would hide it
   const lines = (await owner.get(`/api/projects/${hand}/committed`)).json
-  const line = (lines.lines ?? lines).find(l => l.supplier === 'S1')
-  assert.equal((await owner.patch(`/api/projects/${hand}/committed`, { lineId: line.id, supplier: 'S1', status: 'Placed', total: 20000 })).status, 200)
-  assert.equal((await owner.post(`/api/projects/${hand}/cost-to-date`, { code: 'F1', postedCost: 10000 })).status, 200)
+  const line = (lines.lines ?? lines).find(l => l.supplier === 'S2')
+  const roof = async () => (await dash(hand)).trades.find(t => t.trade === 'Roof')
+  assert.equal((await roof()).efc, 60000)
+  assert.equal((await owner.patch(`/api/projects/${hand}/committed`, { lineId: line.id, supplier: 'S2', status: 'Placed', total: 15000 })).status, 200)
+  assert.equal((await owner.post(`/api/projects/${hand}/cost-to-date`, { code: 'R1', postedCost: 10000 })).status, 200)
+  const r = await roof()
+  assert.deepEqual([r.totalCTD, r.committed, r.efc], [45000, 15000, 60000])
   const { kpis } = await dash(hand)
   assert.equal(kpis.actualsTotal, 90000); assert.equal(kpis.efc, 160000)
 })
@@ -236,6 +287,122 @@ test('portfolio and dashboard count the same issues', async () => {
 test('forecast filter lists the project elements', async () => {
   const html = (await owner.get(`/${hand}/forecast`)).text
   assert.match(html, /<option[^>]*>Frame<\/option>/); assert.doesNotMatch(html, /Mechanical Works/)
+})
+
+test('an element with cost cannot be removed or lost', async () => {
+  const p = (await owner.post('/api/projects', { name: 'Elements', code: 'EL', contractSum: 500000,
+    selectedElements: ['Frame', 'Roof', 'Upper Floors'], budgets: { Frame: 1000, Roof: 1000, 'Upper Floors': 1000 } })).json.id
+  const url = `/api/projects/${p}`
+  for (const [code, trade] of [['F1', 'Frame'], ['R1', 'Roof'], ['S1', 'Upper Floors']])
+    assert.equal((await owner.post(`${url}/cost-codes`, { code, description: trade, trade })).status, 200)
+  await owner.post(`${url}/cost-to-date`, { code: 'R1', postedCost: 30000 })
+  const ctd = async () => (await dash(p)).kpis.actualsTotal
+  const trades = async () => (await owner.get(`${url}/trades`)).json
+  const codes = async () => Object.fromEntries((await codesOf(p)).map(c => [c.code, c]))
+  const idOf = async name => (await trades()).find(t => t.name === name).id
+
+  const refused = await owner.del(`${url}/elements`, { tradeId: await idOf('Roof') })
+  assert.equal(refused.status, 409); assert.match(refused.json.error, /Roof has cost on 1 code/)
+  assert.equal(await ctd(), 30000)
+  assert.equal((await owner.del(`${url}/elements`, { tradeId: await idOf('Upper Floors') })).status, 200)
+  assert.deepEqual((await trades()).map(t => t.name).sort(), ['Frame', 'Roof'])
+  assert.equal((await codes()).S1, undefined, 'the unused code went with its element')
+
+  // A code cannot be put on an element the project does not have
+  assert.equal((await owner.post(`${url}/cost-codes`, { code: 'X1', description: 'x', trade: 'Nope' })).status, 400)
+  const f1 = (await codes()).F1
+  assert.equal((await owner.patch(`${url}/cost-codes/${f1.id}`, { trade: 'Nope' })).status, 400)
+  assert.equal((await owner.patch(`${url}/cost-codes/${f1.id}`, { description: 'Frame 2' })).status, 200)
+  const imp = await importCsv(p, 'cost-codes', 'Code,Description,Element\nT1,Typo,Fraem\nT2,Case,frame\n')
+  assert.equal(imp.json.errors.length, 1); assert.match(imp.json.errors[0], /Row 2.*Fraem/)
+  assert.deepEqual([(await codes()).T1.trade, (await codes()).T2.trade], ['', 'Frame'])
+
+  // Older versions could leave a costed code on a removed element
+  const raw = createClient({ url: `file:${app.dbFile}` })
+  await raw.execute({ sql: `UPDATE cost_codes SET trade='Gone' WHERE project_id=? AND code='R1'`, args: [p] })
+  raw.close()
+  assert.equal(await ctd(), 0)
+  const issue = (await dash(p)).healthIssues.find(i => i.id === 'codes-without-element')
+  assert.equal(issue?.severity, 'error'); assert.match(issue.detail, /R1/)
+  assert.equal((await owner.post(`${url}/periods`, { newLabel: 'N', newDate: '2030-01-31' })).status, 409)
+  assert.match((await owner.get(`/${p}/checks`)).text, /1 cost code with cost on no element/)
+  // The repair tool will not move lines onto such a code either
+  assert.equal((await owner.post(`${url}/orphan-lines`, { code: 'R1', lines: [] })).status, 400)
+  const r1 = (await codes()).R1
+  assert.equal((await owner.patch(`${url}/cost-codes/${r1.id}`, { trade: 'Roof' })).status, 200)
+  assert.equal(await ctd(), 30000)
+  assert.ok(!(await dash(p)).healthIssues.some(i => i.id === 'codes-without-element'))
+})
+
+test('element import in replace mode keeps certified values and methods', async () => {
+  const p = (await owner.post('/api/projects/demo')).json.id, url = `/api/projects/${p}`
+  const upload = (mode, rows) => owner.upload(`${url}/elements`, { mode, file: new Blob(['Element,Budget\n' + rows.map(r => `"${r[0]}",${r[1]}`).join('\n') + '\n']) })
+  const state = async () => Object.fromEntries((await owner.get(`${url}/trades`)).json.map(t =>
+    [t.name, [t.budget, t.value_certified ?? t.valueCertified, t.forecast_method ?? t.forecastMethod]]))
+  const before = await state(), efc = (await dash(p)).kpis.efc
+  assert.ok(Object.values(before).some(v => v[1] > 0) && new Set(Object.values(before).map(v => v[2])).size > 1)
+  assert.equal((await upload('add', [['Spare', 500]])).json.inserted, 1)
+  assert.ok((await codesOf(p)).some(c => c.trade === 'Spare'))
+
+  // The file leaves out Spare (unused) and Roof (has cost)
+  const r = await upload('replace', Object.entries(before).filter(([n]) => n !== 'Roof').map(([n, v]) => [n, v[0]]))
+  assert.equal(r.json.ok, true); assert.match(r.json.errors.join(), /Kept: Roof has cost/)
+  assert.deepEqual(await state(), before)
+  assert.ok(!(await codesOf(p)).some(c => c.trade === 'Spare'))
+  assert.equal((await dash(p)).kpis.efc, efc)
+})
+
+test('the Checks page lists what the dashboard and the lock list', async () => {
+  const text = s => s.replaceAll('&amp;', '&').replaceAll('&#x27;', "'").replaceAll('<!-- -->', '')
+  for (const id of [hand, demo]) {
+    const page = text((await owner.get(`/${id}/checks`)).text)
+    for (const i of (await dash(id)).healthIssues) assert.ok(page.includes(i.title), `Checks is missing "${i.title}"`)
+  }
+})
+
+test('sessions end when a user is removed, demoted or given a new password', async () => {
+  const admin = n => ({ name: n, email: `${n}@example.com`, password: app.PASSWORD, globalRole: 'owner' })
+  for (const n of ['gone', 'demoted', 'changed', 'self']) assert.equal((await owner.post('/api/admin/users', admin(n))).status, 200)
+  const [gone, demoted, changed, self] = await Promise.all(['gone', 'demoted', 'changed', 'self'].map(n => app.signIn(`${n}@example.com`)))
+  const ids = Object.fromEntries((await owner.get('/api/admin/users')).json.users.map(u => [u.email.split('@')[0], u.id]))
+  for (const c of [gone, demoted, changed, self]) assert.equal((await c.get('/api/admin/users')).status, 200)
+
+  assert.equal((await owner.del('/api/admin/users', { id: ids.gone })).status, 200)
+  assert.equal((await owner.patch('/api/admin/users', { id: ids.demoted, globalRole: 'user' })).status, 200)
+  assert.equal((await owner.patch('/api/admin/users', { id: ids.changed, password: 'a-new-password-1' })).status, 200)
+
+  assert.equal((await gone.get(`/api/projects/${demo}/dashboard`)).status, 401)
+  assert.equal((await gone.post('/api/admin/users', admin('made-by-gone'))).status, 403)
+  assert.equal((await gone.post('/api/projects/demo')).status, 401)
+  const page = await gone.get(`/${demo}/dashboard`)
+  assert.equal(page.status, 307); assert.match(page.headers.get('location'), /\/login/); assert.doesNotMatch(page.text, /Harbour View/)
+  assert.equal((await demoted.get('/api/admin/users')).status, 403)
+  assert.equal((await demoted.get(`/api/projects/${demo}/dashboard`)).status, 403)
+  assert.equal((await changed.get('/api/projects')).status, 401)
+
+  // Administrators who change their own password stay signed in, on a new cookie
+  const own = await self.patch('/api/admin/users', { id: ids.self, password: 'a-new-password-2' })
+  assert.equal(own.status, 200)
+  assert.equal((await self.get('/api/projects')).status, 401)
+  assert.equal((await app.client(own.headers.get('set-cookie').split(';')[0]).get('/api/projects')).status, 200)
+
+  // A cookie cannot claim a role: one in the pre-v56 shape, correctly signed
+  // and naming an administrator, is refused. So is one with the wrong password mark
+  const forge = data => { const payload = Buffer.from(JSON.stringify(data)).toString('base64url')
+    return app.client(`eo_session=${payload}.${createHmac('sha256', SECRET).update(payload).digest('hex')}`) }
+  assert.equal((await forge({ userId: ids.owner, email: 'owner@example.com', name: 'owner', globalRole: 'owner' }).get('/api/admin/users')).status, 403)
+  assert.equal((await forge({ userId: ids.owner, pv: '0'.repeat(16), iat: Date.now() }).get('/api/projects')).status, 401)
+  assert.equal((await forge({ userId: ids.owner, pv: '0'.repeat(16), iat: Date.now() }).get('/admin/users')).status, 307)
+})
+
+test('sign-in pauses after too many wrong passwords', async () => {
+  assert.equal((await owner.post('/api/admin/users', { name: 'locked', email: 'locked@example.com', password: app.PASSWORD, globalRole: 'user' })).status, 200)
+  const attempt = password => anon.post('/api/auth/signin', { email: 'locked@example.com', password })
+  for (let i = 0; i < 10; i++) assert.equal((await attempt('wrong-' + i)).status, 401)
+  const paused = await attempt(app.PASSWORD)
+  assert.equal(paused.status, 429); assert.equal(paused.headers.get('set-cookie'), null)
+  // Other people are not affected
+  assert.equal((await anon.post('/api/auth/signin', { email: 'viewer@example.com', password: app.PASSWORD })).status, 200)
 })
 
 test('period lock: errors block, override locks and is audited', async () => {

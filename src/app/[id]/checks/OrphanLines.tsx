@@ -60,8 +60,7 @@ export default function OrphanLines({ projectId, lines, codes, sheetNames }: Pro
           </div>
         </div>
         <select value={code} onChange={e => setCode(e.target.value)} aria-label="Move to cost code"
-          className="border border-outline-variant rounded px-2 py-1.5 text-xs max-w-[260px] focus:outline-none focus:ring-1 focus:ring-primary"
-          style={{ background: '#eef2ff' }}>
+          className="border border-outline-variant rounded px-2 py-1.5 text-xs max-w-[260px] focus:outline-none focus:ring-1 focus:ring-primary bg-cvr-input">
           <option value="">Move to code…</option>
           {codes.map(c => <option key={c.code} value={c.code}>{c.code} {c.description}</option>)}
         </select>

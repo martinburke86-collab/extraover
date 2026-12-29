@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import * as XLSX from 'xlsx'
+import { elementNames } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { matchCategory } from '@/lib/utils'
 
@@ -51,15 +52,20 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
 
   // ══════════════════════════════════════════════════════════════════════
   if (type === 'cost-codes') {
+    const elements = new Map((await elementNames(pid)).map(n => [n.toLowerCase(), n]))
     for (let i = 0; i < norm.length; i++) {
       const r    = norm[i]
       const code = String(r.code ?? r.cost_code ?? '').trim()
       const desc = String(r.description ?? r.desc ?? '').trim()
-      const trade= String(r.trade ?? r.trade_element ?? r.element ?? '').trim()
+      const typed= String(r.trade ?? r.trade_element ?? r.element ?? '').trim()
+      // Match the project's own spelling. An element the project does not have
+      // is not stored: a code on it would be left out of every total
+      const trade= elements.get(typed.toLowerCase()) ?? ''
       const notes= String(r.notes ?? r.note ?? '').trim()
       const category = matchCategory(r.category)
 
       if (!code || !desc) { skipped++; continue }
+      if (typed && !trade) errors.push(`Row ${i + 2}: Element "${typed}" is not on this project, left as it was`)
       if (category === null) errors.push(`Row ${i + 2}: Category "${r.category}" not recognised, left as it was`)
 
       try {

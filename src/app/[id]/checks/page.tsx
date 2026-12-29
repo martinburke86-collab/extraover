@@ -4,7 +4,10 @@ import { PageHeader } from '@/components/ui'
 import { CheckCircle, XCircle, AlertCircle, ExternalLink } from 'lucide-react'
 import { clx } from '@/lib/utils'
 import Link from 'next/link'
-import { getOrphanLines, ORPHAN_SHEETS } from '@/lib/orphanLines'
+import { getOrphanLines } from '@/lib/orphanLines'
+import { getProjectHealth } from '@/lib/projectHealth'
+import { codesOffElement, ON_AN_ELEMENT } from '@/lib/elements'
+import { parseTerminology } from '@/lib/terminology'
 import OrphanLines from './OrphanLines'
 
 export const dynamic = 'force-dynamic'
@@ -20,20 +23,19 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
     return Number(Object.values(r.rows[0] ?? {})[0] ?? 0)
   }
 
+  // The checks that block the period lock come from the same place the lock,
+  // the dashboard and the portfolio use, so this page can never disagree
+  const [{ healthIssues }, orphans, adrift, projR] = await Promise.all([
+    getProjectHealth(pid), getOrphanLines(pid), codesOffElement(pid),
+    db.execute({ sql: `SELECT terminology FROM projects WHERE id=?`, args: [pid] }),
+  ])
+  const terms = parseTerminology((projR.rows[0] as any)?.terminology)
+
   const [
-    ctdMissing, commMissing, fcstMissing,
-    ctdNoCode,  commNoCode,
-    codesMissingTrade, codesMissingCat,
-    tradesNoCert,
-    contractMissing, datesMissing,
+    codesNoElement, codesMissingCat, tradesNoCert, contractMissing, datesMissing,
     totalCodes, totalCTD, totalFcst, totalComm,
   ] = await Promise.all([
-    n(`SELECT COUNT(*) FROM cost_lines cl LEFT JOIN cost_codes cc ON cl.cost_code_id=cc.id WHERE cl.project_id=? AND cc.id IS NULL`, [pid]),
-    n(`SELECT COUNT(*) FROM committed_lines c LEFT JOIN cost_codes cc ON c.cost_code_id=cc.id WHERE c.project_id=? AND cc.id IS NULL`, [pid]),
-    n(`SELECT COUNT(*) FROM forecast_lines f LEFT JOIN cost_codes cc ON f.cost_code_id=cc.id WHERE f.project_id=? AND cc.id IS NULL`, [pid]),
-    n(`SELECT COUNT(*) FROM cost_lines WHERE project_id=? AND (posted_cost>0 OR accruals>0) AND cost_code_id NOT IN (SELECT id FROM cost_codes WHERE project_id=?)`, [pid, pid]),
-    n(`SELECT COUNT(*) FROM committed_lines WHERE project_id=? AND total>0 AND cost_code_id NOT IN (SELECT id FROM cost_codes WHERE project_id=?)`, [pid, pid]),
-    n(`SELECT COUNT(*) FROM cost_codes WHERE project_id=? AND (trade IS NULL OR trade='')`, [pid]),
+    n(`SELECT COUNT(*) FROM cost_codes cc WHERE cc.project_id=? AND NOT ${ON_AN_ELEMENT}`, [pid]),
     n(`SELECT COUNT(*) FROM cost_codes WHERE project_id=? AND (category IS NULL OR category='')`, [pid]),
     n(`SELECT COUNT(*) FROM trades t WHERE t.project_id=? AND t.value_certified=0 AND EXISTS (SELECT 1 FROM cost_lines cl JOIN cost_codes cc ON cl.cost_code_id=cc.id WHERE cc.trade=t.name AND cc.project_id=t.project_id AND cl.posted_cost>0)`, [pid]),
     n(`SELECT CASE WHEN contract_sum=0 OR contract_sum IS NULL THEN 1 ELSE 0 END FROM projects WHERE id=?`, [pid]),
@@ -43,10 +45,13 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
     n(`SELECT COUNT(*) FROM forecast_lines WHERE project_id=?`, [pid]),
     n(`SELECT COUNT(*) FROM committed_lines WHERE project_id=?`, [pid]),
   ])
+  // Codes with cost on no element are an error above. These carry no cost yet
+  const emptyNoElement = codesNoElement - adrift.length
 
-  const orphans = await getOrphanLines(pid)
+  // Only codes on an element can take the lines back: anywhere else the cost
+  // would still be in no total
   const codes = orphans.length
-    ? (await db.execute({ sql: `SELECT code, description FROM cost_codes WHERE project_id=? ORDER BY code`, args: [pid] })).rows
+    ? (await db.execute({ sql: `SELECT cc.code, cc.description FROM cost_codes cc WHERE cc.project_id=? AND ${ON_AN_ELEMENT} ORDER BY cc.code`, args: [pid] })).rows
         .map((r: any) => ({ code: String(r.code), description: String(r.description) }))
     : []
 
@@ -55,24 +60,30 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
     return issues === 0 ? 'ok' : isError ? 'error' : 'warn'
   }
 
-  interface Check { label: string; count: number; severity: Sev; desc: string; action: string; link?: string }
+  // count is left out for the shared checks, which say what is wrong in words
+  interface Check { label: string; count?: number; severity: Sev; desc: string; action?: string; link?: string }
 
-  const checks: Check[] = [
-    { label: 'Unrecognised codes in Cost to Date', count: ctdMissing,        severity: sev(ctdMissing),        desc: 'Lines whose cost code was deleted. Their cost is in no total.', action: 'Move these lines to a valid code above.' },
-    { label: 'Unrecognised codes in Committed',    count: commMissing,       severity: sev(commMissing),       desc: 'Lines whose cost code was deleted. Their value is in no total.',  action: 'Move these lines to a valid code above.' },
-    { label: 'Unrecognised codes in Forecast',     count: fcstMissing,       severity: sev(fcstMissing),       desc: 'Lines whose cost code was deleted. Their value is in no total.',    action: 'Move these lines to a valid code above.' },
-    { label: 'Costs in CTD with no code',          count: ctdNoCode,         severity: sev(ctdNoCode),         desc: 'CTD lines with cost but no valid code. They roll up to no element.', action: 'Move these lines to a valid code above.' },
-    { label: 'Committed values with no code',      count: commNoCode,        severity: sev(commNoCode),        desc: 'Committed lines with a value but no valid code.',                      action: 'Move these lines to a valid code above.' },
-    { label: 'Cost codes missing an element',     count: codesMissingTrade, severity: sev(codesMissingTrade, false), desc: 'Codes with no element are left out of every element total.', action: 'On Cost Codes, give every code an element.', link: 'cost-codes' },
+  const shared: Check[] = healthIssues.map(i => ({
+    label: i.title, desc: i.detail,
+    severity: i.severity === 'warning' ? 'warn' : i.severity,
+    ...(i.href === 'checks' ? { action: 'Move these lines to a valid code above.' } : { link: i.href }),
+  }))
+
+  const own: Check[] = [
+    { label: 'Cost codes missing an element',      count: emptyNoElement,    severity: sev(emptyNoElement, false),   desc: 'Cost entered on these codes would be in no total.', action: 'On Cost Codes, give every code an element.', link: 'cost-codes' },
     { label: 'Cost codes missing Category',        count: codesMissingCat,   severity: sev(codesMissingCat, false),  desc: 'Codes with no Category (Labour/Plant/Materials/Subcontractor/Indirect).', action: 'On Cost Codes, give every code a category.', link: 'cost-codes' },
     { label: 'Active elements without value certified', count: tradesNoCert,   severity: sev(tradesNoCert, false),  desc: 'Elements with posted cost but no value certified. Likely underclaiming.', action: 'On the CVR Table, enter value certified for each active element.', link: 'trade' },
-    { label: 'Contract sum entered',               count: contractMissing,   severity: sev(contractMissing),   desc: 'The dashboard KPIs need a contract sum.', action: 'Enter it in Settings.', link: 'settings' },
     { label: 'Programme dates entered',            count: datesMissing,      severity: sev(datesMissing, false), desc: 'Weeks elapsed and remaining need the revised dates.', action: 'Enter them in Settings.', link: 'settings' },
+    // Failing, these two are errors in the shared list above
+    ...(contractMissing ? [] : [{ label: 'Contract sum entered',        count: 0, severity: 'ok' as Sev, desc: 'The dashboard KPIs need a contract sum.' }]),
+    ...(orphans.length  ? [] : [{ label: 'Lines on valid cost codes',   count: 0, severity: 'ok' as Sev, desc: 'No line sits on a deleted cost code.' }]),
+    ...(adrift.length   ? [] : [{ label: 'Costed codes on an element',  count: 0, severity: 'ok' as Sev, desc: 'Every code that carries cost is on an element.' }]),
     { label: 'Cost codes in register',             count: totalCodes,        severity: totalCodes > 0 ? 'ok' : 'warn',  desc: 'Cost codes on this project.', action: 'Add codes on Cost Codes.', link: 'cost-codes' },
     { label: 'Cost to Date lines',                 count: totalCTD,          severity: totalCTD > 0 ? 'ok' : 'info',   desc: 'Cost lines entered.', action: 'Add posted costs to Cost to Date.', link: 'cost-to-date' },
     { label: 'Forecast lines',                     count: totalFcst,         severity: totalFcst > 0 ? 'ok' : 'warn',  desc: 'Forecast lines entered.', action: 'Add forecast lines to generate an EFC.', link: 'forecast' },
     { label: 'Committed lines',                    count: totalComm,         severity: totalComm > 0 ? 'ok' : 'info',  desc: 'Orders and subcontracts entered.', action: 'Add committed lines for all placed orders.', link: 'committed' },
   ]
+  const checks: Check[] = [...shared, ...own]
 
   const errors   = checks.filter(c => c.severity === 'error').length
   const warnings = checks.filter(c => c.severity === 'warn').length
@@ -96,7 +107,7 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
             overall === 'ok' ? 'bg-green-50 text-green-700' : overall === 'error' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'
           )}>
             {overall === 'ok' ? <CheckCircle size={14}/> : overall === 'error' ? <XCircle size={14}/> : <AlertCircle size={14}/>}
-            {overall === 'ok' ? 'All critical checks passing' : overall === 'error' ? `${errors} error${errors>1?'s':''} need attention` : `${warnings} warning${warnings>1?'s':''} to review`}
+            {overall === 'ok' ? 'All critical checks passing' : overall === 'error' ? `${errors} error${errors>1?'s need':' needs'} attention` : `${warnings} warning${warnings>1?'s':''} to review`}
           </div>
         }
       />
@@ -115,7 +126,7 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
         <div className="max-w-3xl">
           {orphans.length > 0 && (
             <OrphanLines projectId={pid} lines={orphans} codes={codes}
-              sheetNames={{ 'cost-to-date': ORPHAN_SHEETS['cost-to-date'].name, committed: ORPHAN_SHEETS.committed.name, forecast: ORPHAN_SHEETS.forecast.name }} />
+              sheetNames={{ 'cost-to-date': terms.costToDate, committed: terms.committed, forecast: terms.forecast }} />
           )}
           {(['error','warn','ok','info'] as Sev[]).map(sev => {
             const group = checks.filter(c => c.severity === sev)
@@ -136,20 +147,22 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
                         <div className="flex items-start justify-between gap-3">
                           <span className="font-semibold text-gray-800 text-sm leading-snug">{check.label}</span>
                           <div className="flex items-center gap-2 flex-shrink-0">
+                            {check.count !== undefined && <>
                             <span className={clx('font-bold tabular-nums text-base min-w-[24px] text-right',
-                              check.severity==='error'&&check.count>0?'text-red-600':check.severity==='warn'&&check.count>0?'text-amber-600':'text-gray-400'
+                              check.severity==='error'&&check.count!>0?'text-red-600':check.severity==='warn'&&check.count!>0?'text-amber-600':'text-gray-400'
                             )}>{check.count}</span>
                             <span className={clx('text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap', cfg.badgeCls)}>
-                              {check.severity==='ok' ? '✔ OK' : check.count>0 ? `✖ ${check.count}` : '✔ OK'}
+                              {check.severity==='ok' ? '✔ OK' : check.count! > 0 ? `✖ ${check.count}` : '✔ OK'}
                             </span>
+                            </>}
                           </div>
                         </div>
                         <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">{check.desc}</p>
-                        {(check.severity==='error'||check.severity==='warn') && check.count>0 && (
+                        {(check.severity==='error'||check.severity==='warn') && check.count !== 0 && (check.action || check.link) && (
                           <div className="flex items-center gap-2 mt-2 flex-wrap">
-                            <span className={clx('text-[11px] rounded px-2.5 py-1 leading-relaxed',
+                            {check.action && <span className={clx('text-[11px] rounded px-2.5 py-1 leading-relaxed',
                               check.severity==='error'?'text-red-700 bg-red-50':'text-amber-700 bg-amber-50'
-                            )}>→ {check.action}</span>
+                            )}>→ {check.action}</span>}
                             {check.link && (
                               <Link href={`/${params.id}/${check.link}`}
                                 className={clx('inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded font-semibold whitespace-nowrap',

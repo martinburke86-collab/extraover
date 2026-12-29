@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
+import { elementNames } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { matchCategory } from '@/lib/utils'
 
@@ -26,6 +27,10 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   }
   const category = matchCategory(body.category)
   if (category === null) return NextResponse.json({ error: 'Pick a category from the list' }, { status: 400 })
+  // A code on an element the project does not have is left out of every total
+  if (body.trade && !(await elementNames(params.id)).includes(String(body.trade))) {
+    return NextResponse.json({ error: 'Pick an element from the list' }, { status: 400 })
+  }
   const dupR = await db.execute({
     sql: `SELECT 1 FROM cost_codes WHERE project_id=? AND code=?`, args: [params.id, body.code],
   })

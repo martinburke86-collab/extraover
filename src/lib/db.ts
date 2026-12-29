@@ -15,7 +15,15 @@ export const db = createClient(
       }
 )
 
-export async function initDB() {
+// Schema setup runs once per server process (a cold start), not once per
+// request: it is about 20 round trips to the database. A failed run is retried.
+let ready: Promise<void> | null = null
+export function initDB(): Promise<void> {
+  if (!ready) ready = setupDB().catch(err => { ready = null; throw err })
+  return ready
+}
+
+async function setupDB() {
   await db.executeMultiple(`
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
@@ -358,6 +366,9 @@ export async function runMigrations() {
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       UNIQUE(project_id, label, month)
     )`,
+    // v56: wrong-password count per email, so sign-in can pause after too many
+    `CREATE TABLE IF NOT EXISTS login_attempts (email TEXT NOT NULL, at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS login_attempts_email ON login_attempts (email, at)`,
   ]
   for (const sql of cols) {
     try { await db.execute(sql) } catch (err: any) {

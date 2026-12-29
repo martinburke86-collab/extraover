@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db, initDB } from '@/lib/db'
+import { elementNames } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { matchCategory } from '@/lib/utils'
 
@@ -12,6 +13,14 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string;
   const category = b.category == null ? null : matchCategory(b.category)
   if (b.category != null && category === null) {
     return NextResponse.json({ error: 'Pick a category from the list' }, { status: 400 })
+  }
+  // Moving a code to an element the project does not have would hide its cost.
+  // An unchanged element is let through so older codes can still be edited
+  if (b.trade) {
+    const nowR = await db.execute({ sql: `SELECT trade FROM cost_codes WHERE id=? AND project_id=?`, args: [params.codeId, params.id] })
+    if (String((nowR.rows[0] as any)?.trade ?? '') !== String(b.trade) && !(await elementNames(params.id)).includes(String(b.trade))) {
+      return NextResponse.json({ error: 'Pick an element from the list' }, { status: 400 })
+    }
   }
   const dupR = await db.execute({
     sql: `SELECT 1 FROM cost_codes WHERE project_id=? AND code=? AND id<>?`,

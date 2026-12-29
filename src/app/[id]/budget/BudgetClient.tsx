@@ -1,5 +1,6 @@
 'use client'
 import { useRef, useState, useTransition, useEffect } from 'react'
+import { useToast } from '@/components/Toast'
 import { fmt, pct } from '@/lib/utils'
 import { PageHeader } from '@/components/ui'
 import { useGridNav } from '@/lib/tableUtils'
@@ -53,6 +54,7 @@ export default function BudgetClient({
   const [saving, setSaving]   = useState(false)
   const [showUpload, setShowUpload] = useState(false)
   const [uploadMode, setUploadMode] = useState<'add' | 'replace'>('add')
+  const { toast } = useToast()
   const [uploadStatus, setUploadStatus] = useState<{ ok: boolean; message: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -112,11 +114,15 @@ export default function BudgetClient({
   }
 
   async function deleteRow(id: string, name: string) {
-    if (!confirm(`Remove "${name}" and all its cost codes and data?`)) return
-    await fetch(`/api/projects/${projectId}/elements`, {
+    if (!confirm(`Remove "${name}" and its unused cost codes?`)) return
+    const res = await fetch(`/api/projects/${projectId}/elements`, {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tradeId: id }),
-    })
+    }).catch(() => null)
+    if (!res?.ok) {
+      const d = await res?.json().catch(() => null)
+      toast(d?.error ?? 'Could not remove the element', 'error'); return
+    }
     setRows(p => p.filter(r => r.id !== id))
   }
 
@@ -131,7 +137,7 @@ export default function BudgetClient({
     setUploadStatus({
       ok: data.ok,
       message: data.ok
-        ? `${data.inserted} added, ${data.updated} updated${data.errors.length ? `, ${data.errors.length} errors` : ''}`
+        ? `${data.inserted} added, ${data.updated} updated${data.errors.length ? `. ${data.errors[0]}` : ''}`
         : data.error,
     })
     if (data.ok) startTransition(() => router.refresh())

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PASSWORD = 'smoke-test-password'
+export const SECRET = 'smoke-test-secret'
 
 const freePort = () => new Promise((resolve, reject) => {
   const s = createServer().once('error', reject)
@@ -25,7 +26,7 @@ export async function start() {
   let log = ''
   const child = spawn(process.execPath, [path.join(ROOT, 'node_modules/next/dist/bin/next'), 'start', ROOT, '-p', String(port)], {
     cwd: dir,
-    env: { ...process.env, NODE_ENV: 'production', TURSO_DATABASE_URL: '', TURSO_AUTH_TOKEN: '', NEXTAUTH_SECRET: 'smoke-test-secret' },
+    env: { ...process.env, NODE_ENV: 'production', TURSO_DATABASE_URL: '', TURSO_AUTH_TOKEN: '', NEXTAUTH_SECRET: SECRET },
   })
   child.stdout.on('data', d => { log += d }); child.stderr.on('data', d => { log += d })
   const stop = async () => {

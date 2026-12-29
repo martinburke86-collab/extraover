@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { db, initDB } from '@/lib/db'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { writeAudit, auditMoney } from '@/lib/audit'
+import { ON_AN_ELEMENT } from '@/lib/elements'
 import { getOrphanLines, NO_VALID_CODE, ORPHAN_SHEETS } from '@/lib/orphanLines'
 
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
@@ -22,7 +23,9 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   const b = await req.json()
 
   const ccR = await db.execute({
-    sql: `SELECT id, code FROM cost_codes WHERE project_id=? AND code=?`,
+    // Only a code on one of the project's elements: anywhere else the cost
+    // would still be in no total
+    sql: `SELECT cc.id, cc.code FROM cost_codes cc WHERE cc.project_id=? AND cc.code=? AND ${ON_AN_ELEMENT}`,
     args: [params.id, String(b.code ?? '').trim()],
   })
   const cc = ccR.rows[0] as any
@@ -40,9 +43,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   })), 'write')
 
   const moved = lines.filter((_, i) => results[i].rowsAffected > 0)
-  for (const l of moved) {
-    await writeAudit(params.id, ORPHAN_SHEETS[l.sheet].audit, 'Updated',
-      `${l.label || 'Line'}, ${auditMoney(l.amount)}`, 'Cost code', 'Deleted code', String(cc.code), guard.session.name)
-  }
+  await Promise.all(moved.map(l => writeAudit(params.id, ORPHAN_SHEETS[l.sheet].audit, 'Updated',
+    `${l.label || 'Line'}, ${auditMoney(l.amount)}`, 'Cost code', 'Deleted code', String(cc.code), guard.session.name)))
   return NextResponse.json({ ok: true, moved: moved.length })
 }

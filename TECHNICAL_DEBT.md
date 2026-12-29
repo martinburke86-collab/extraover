@@ -74,3 +74,9 @@ Prisma is installed but bypassed in favour of raw `@libsql/client`. Migrating mi
 ---
 
 *Last updated: April 2026*
+
+### Unused packages
+`next-auth`, `sql.js`, `zustand`, `react-hook-form`, `date-fns`,
+`tailwind-merge`, `clsx` and `@tanstack/react-query` are installed but nothing
+imports them (checked at v56). Remove them in one go and
+run the full test suite.

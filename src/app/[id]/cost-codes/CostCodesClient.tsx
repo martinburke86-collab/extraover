@@ -16,8 +16,7 @@ function CategorySelect({ value, label, onPick }: { value?: string; label: strin
   const other = value && !(CATEGORIES as readonly string[]).includes(value) ? [value] : []
   return (
     <select value={value || ''} aria-label={label} onChange={e => onPick(e.target.value)}
-      className="w-full border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
-      style={{ background: '#eef2ff' }}>
+      className="w-full border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-primary bg-cvr-input">
       <option value="">{'\u2013'}</option>
       {[...other, ...CATEGORIES].map(k => <option key={k}>{k}</option>)}
     </select>
@@ -36,6 +35,7 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
   const [editForm, setEditForm]   = useState<Partial<Code>>({})
   const [newForm, setNewForm]     = useState<Partial<Code>>({ code:'', description:'', trade: trades[0]||'', category:'', notes:'' })
   const [noCategory, setNoCategory] = useState(false)
+  const [noElement, setNoElement]   = useState(false)
   const [adding, setAdding]       = useState(false)
   const [saving, setSaving]       = useState(false)
   const [showUpload, setShowUpload] = useState(false)
@@ -43,11 +43,14 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
   const filtered = codes.filter(c => {
     if (tradeFilter !== 'All' && c.trade !== tradeFilter) return false
     if (noCategory && c.category) return false
+    if (noElement && trades.includes(c.trade)) return false
     if (search && !c.code.toLowerCase().includes(search.toLowerCase()) && !c.description.toLowerCase().includes(search.toLowerCase())) return false
     return true
   })
 
   const missing = codes.filter(c => !c.category).length
+  // A code on an element the project does not have is in no total
+  const adrift  = codes.filter(c => !trades.includes(c.trade)).length
   const uniqueTrades = ['All', ...Array.from(new Set(codes.map(c => c.trade).filter(Boolean))).sort()]
 
   // Show the server's reason; true when the request failed
@@ -75,13 +78,14 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
 
   // Category saves as soon as it is picked, so a long list is quick to fill
   async function saveCategory(c: Code, category: string) {
-    const put = (v: string) => setCodes(p => p.map(x => x.id === c.id ? { ...x, category: v } : x))
-    put(category)
+    setCodes(p => p.map(x => x.id === c.id ? { ...x, category } : x))
+    // Put the old value back only if the cell still shows this attempt
+    const undo = () => setCodes(p => p.map(x => x.id === c.id && x.category === category ? { ...x, category: c.category } : x))
     const res = await fetch(`/api/projects/${projectId}/cost-codes/${c.id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category }),
     }).catch(() => null)
-    if (!res) { toast('Could not save the category', 'error'); put(c.category); return }
-    if (await failed(res, 'Could not save the category')) put(c.category)
+    if (!res) { toast('Could not save the category', 'error'); undo(); return }
+    if (await failed(res, 'Could not save the category')) undo()
   }
 
   async function add() {
@@ -148,6 +152,15 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
               No category<span className="ml-1 opacity-60">{missing}</span>
             </button>
           )}
+          {(adrift > 0 || noElement) && (
+            <button onClick={() => setNoElement(v => !v)}
+              className={clx('px-2.5 py-1 rounded text-[11px] font-medium border transition-all',
+                noElement
+                  ? 'bg-primary text-on-primary border-primary'
+                  : 'bg-white text-on-surface-variant border-outline-variant/40 hover:bg-surface-container-low')}>
+              No element<span className="ml-1 opacity-60">{adrift}</span>
+            </button>
+          )}
         </div>
         <span className="ml-auto text-xs text-on-surface-variant">{filtered.length} of {codes.length}</span>
       </div>
@@ -204,7 +217,7 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
 
             {filtered.length === 0 && !adding && (
               <tr><td colSpan={7} style={{ padding: '48px', textAlign: 'center', color: '#8b93a1', fontSize: 13 }}>
-                {search || noCategory || tradeFilter !== 'All' ? 'No codes match the current filter.' : 'No cost codes yet. Click Add code or Import.'}
+                {search || noCategory || noElement || tradeFilter !== 'All' ? 'No codes match the current filter.' : 'No cost codes yet. Click Add code or Import.'}
               </td></tr>
             )}
 
@@ -224,9 +237,10 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
                           className="grid-input" style={{ textAlign: 'left' }} />
                       </td>
                       <td data-col={2} style={{ padding: '3px 4px' }}>
-                        <select value={editForm.trade||''} onChange={e=>setEditForm(p=>({...p,trade:e.target.value}))}
+                        <select value={trades.includes(editForm.trade||'') ? editForm.trade : ''} onChange={e=>setEditForm(p=>({...p,trade:e.target.value}))}
                           className="w-full border rounded px-2 py-1 text-xs focus:outline-none"
                           style={{ background: '#eef2ff' }}>
+                          {!trades.includes(editForm.trade||'') && <option value="">{'\u2013'}</option>}
                           {trades.map(t => <option key={t}>{t}</option>)}
                         </select>
                       </td>
