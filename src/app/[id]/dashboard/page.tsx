@@ -1,10 +1,13 @@
 import { initDB, db } from '@/lib/db'
+import { requireProjectRole } from '@/lib/pageAuth'
 import { getProjectHealth } from '@/lib/projectHealth'
 import DashboardClient from './DashboardClient'
 
 export const dynamic = 'force-dynamic'
 
 export default async function DashboardPage({ params }: { params: { id: string } }) {
+  // The layout redirect does not stop this page rendering, so it checks access itself
+  await requireProjectRole(params.id, 'viewer')
   await initDB()
 
   const { kpis, trades, healthIssues } = await getProjectHealth(params.id)
