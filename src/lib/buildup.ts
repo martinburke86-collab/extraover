@@ -7,6 +7,7 @@ import { db } from './db'
 import { getTradeSummaries, getDashboardKPIs, getPrelimItems, type TradeSummary } from './calculations'
 import { approvedValue, claimedValue, expectedRecovery } from './variationValue'
 import { DEFAULT_TERMS, type Terms } from './terminology'
+import { liveOrders } from './committed'
 
 export const FIGURES = [
   'budget', 'finalValue', 'posted', 'accruals', 'ctd', 'committed', 'forecast',
@@ -360,7 +361,7 @@ async function committedTable(projectId: string, where: string, args: string[]):
   const r = await db.execute({
     sql: `SELECT cc.code, c.supplier, c.description, c.status, c.total
           FROM committed_lines c JOIN cost_codes cc ON c.cost_code_id=cc.id
-          WHERE c.project_id=? AND ${where} ORDER BY cc.code, c.supplier`,
+          WHERE c.project_id=? AND ${where} AND ${liveOrders('c')} ORDER BY cc.code, c.supplier`,
     args: [projectId, ...args],
   })
   const rows = r.rows as any[]

@@ -26,6 +26,7 @@ and value, so treat every change as a production change.
 - `src/app/api/projects/[id]/<resource>/route.ts` REST routes, each calls `initDB()`
 - `src/lib/db.ts` schema (`initDB`, `initPrelimsTable`) and `runMigrations()`
 - `src/lib/calculations.ts` trade summaries and dashboard KPI engine
+- `src/lib/committed.ts` which orders count as Committed (cancelled do not), no database access
 - `src/lib/prelimCalc.ts` prelims Uncommitted formulas and programme weeks, no database access
 - `src/lib/healthCheck.ts` reconciliation checks; `projectHealth.ts`
   `getProjectHealth()` gathers the facts and runs them. The dashboard,
@@ -64,6 +65,9 @@ Never change this formula and never reintroduce full-order-value logic that
 double counts invoiced cost. Anything needing a full order value (sub
 register, over-certification check) uses the standing `order_value` on the
 subcontractor account, falling back to the committed sum only when unset.
+An order on status Cancelled stays on the Committed sheet but counts for
+nothing (v63). Every sum of `committed_lines.total` uses `liveOrders()` or
+`isCancelled()` from `src/lib/committed.ts`, never its own status test.
 There is no EFC override. The Preliminaries trade on the `prelims` method
 takes only its Uncommitted from the prelims sheet; its Cost to Date and
 Committed are the lines on its codes like any other trade. The sheet's CTD
@@ -131,7 +135,7 @@ for them, and add a health check when two sources can drift.
 
 ### 5. Release discipline
 Every release that goes to main:
-- Bumps `VERSION` in `src/lib/version.ts` (currently `v62`) to the next
+- Bumps `VERSION` in `src/lib/version.ts` (currently `v63`) to the next
   number. The sidebar and the login page both read it.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.

@@ -4,6 +4,7 @@ import { db, initDB, cuid } from '@/lib/db'
 import { writeAudit, auditChanges, auditMoney } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { nullableMoney } from '@/lib/variationValue'
+import { liveOrders } from '@/lib/committed'
 
 const blankOr = (v: unknown) => v === null || v === undefined ? 'Blank' : auditMoney(Number(v))
 
@@ -29,7 +30,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
     }),
     db.execute({
       sql: `SELECT variation_id, SUM(total) as amt
-            FROM committed_lines WHERE project_id=? AND variation_id IS NOT NULL GROUP BY variation_id`,
+            FROM committed_lines WHERE project_id=? AND variation_id IS NOT NULL AND ${liveOrders()} GROUP BY variation_id`,
       args: [params.id],
     }),
     db.execute({
