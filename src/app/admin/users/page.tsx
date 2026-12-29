@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/getSession'
+import { requireGlobalOwner } from '@/lib/pageAuth'
 
 
 import { initDB, db } from '@/lib/db'
@@ -6,7 +6,7 @@ import UsersClient from './UsersClient'
 export const dynamic = 'force-dynamic'
 
 export default async function UsersPage() {
-  const session = await getSession()
+  const session = await requireGlobalOwner()
   await initDB()
 
   const usersR = await db.execute(
@@ -27,7 +27,7 @@ export default async function UsersPage() {
       .map(a => ({ projectId: String(a.project_id), projectName: String(a.project_name), code: String(a.code), role: String(a.role) })),
   }))
   const projects = (projectsR.rows as any[]).map(p => ({ id: String(p.id), name: String(p.name), code: String(p.code) }))
-  const currentUserId = session?.userId ?? ''
+  const currentUserId = session.userId
 
   return <UsersClient users={users} projects={projects} currentUserId={currentUserId} />
 }
