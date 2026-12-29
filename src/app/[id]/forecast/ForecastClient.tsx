@@ -7,6 +7,7 @@ import BreakdownCell from '@/components/BreakdownCell'
 import { Plus, ChevronRight, ChevronDown, Trash2, Edit3, Upload } from 'lucide-react'
 import UploadModal from '@/components/UploadModal'
 import { useRouter } from 'next/navigation'
+import { useTerms } from '@/lib/termsContext'
 
 type FLine = {
   id: string; cost_code_id: string; parent_id: string | null; sort_order: number
@@ -21,13 +22,14 @@ type VO = { id: string; ref: string; description: string }
 interface Props { lines: FLine[]; costCodes: CostCode[]; variations: VO[]; projectId: string }
 
 const STATUSES = ['Estimate','Quote','Final','Variation - Recoverable','Variation - Non Recoverable','Contingency']
-const TRADES   = ['All Trades','Preliminaries','Design','Civil Works','Electrical Works','Mechanical Works','Commissioning','Other / Contingency']
+const TRADES   = ['All elements','Preliminaries','Design','Civil Works','Electrical Works','Mechanical Works','Commissioning','Other / Contingency']
 
 export default function ForecastClient({ lines, costCodes, variations, projectId }: Props) {
+  const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const [expanded, setExpanded]       = useState<Set<string>>(new Set())
-  const [tradeFilter, setTradeFilter] = useState('All Trades')
+  const [tradeFilter, setTradeFilter] = useState('All elements')
   const [statusFilter, setStatus]     = useState('All')
   const [search, setSearch]           = useState('')
   const [addingTo, setAddingTo]       = useState<string | null>(null)
@@ -60,7 +62,7 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
 
   // Filter
   const filtered = parents.filter(l => {
-    if (tradeFilter !== 'All Trades' && l.trade !== tradeFilter) return false
+    if (tradeFilter !== 'All elements' && l.trade !== tradeFilter) return false
     if (statusFilter !== 'All' && l.status !== statusFilter) return false
     if (search) {
       const q = search.toLowerCase()
@@ -165,7 +167,7 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
         <td className="px-2 py-1.5">
           <select value={(form as any).variation_id ?? ''}
             onChange={e => setForm(p => ({ ...p, variation_id: e.target.value || null } as any))}
-            title="Tag this forecast line to a variation"
+            title="Variation this line is coded to"
             className="border rounded px-1.5 py-1 text-xs focus:outline-none w-20">
             <option value="">{'\u2013'}</option>
             {variations.map(v => <option key={v.id} value={v.id}>{v.ref}</option>)}
@@ -256,7 +258,7 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
             <td className="px-2 py-1.5 text-center">
               {l.variation_ref
                 ? <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: '#e7f6ee', color: '#0a6e44' }}
-                    title="Tagged to a variation, edit via the pencil">{l.variation_ref}</span>
+                    title="Coded to a variation. Edit with the pencil.">{l.variation_ref}</span>
                 : <span className="text-xs text-gray-300">{'\u2013'}</span>}
             </td>
             <td className="px-3 py-1.5 text-xs text-gray-400 max-w-[140px]">
@@ -292,7 +294,7 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <PageHeader title="Forecast / Projected Costs" subtitle="Nested line items · Cost code driven" />
+      <PageHeader title={terms.forecast} subtitle="Nested line items · Cost code driven" />
 
       {/* EFC summary bar */}
       <div className="bg-primary px-6 py-3 flex items-center gap-6 flex-shrink-0">
@@ -327,11 +329,11 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
         <div className="flex-1" />
         <button onClick={() => setShowUpload(true)}
           className="border border-primary text-primary px-3 py-1.5 rounded text-sm flex items-center gap-1.5 hover:bg-[#E8EDF7]">
-          <Upload size={14} /> Import Excel
+          <Upload size={14} /> Import
         </button>
         <button onClick={() => { setAddingTo('root'); setEditingId(null); setForm({}) }}
           className="bg-primary text-white px-4 py-1.5 rounded text-sm flex items-center gap-1.5 hover:bg-primary-dim">
-          <Plus size={14} /> Add Line
+          <Plus size={14} /> Add line
         </button>
       </div>
 
@@ -344,7 +346,7 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
                 ['#',           'center', 32],
                 ['Code',        'left',   80],
                 ['Description', 'left',   200],
-                ['Trade',       'left',   120],
+                ['Element',     'left',   120],
                 ['Supplier',    'left',   130],
                 ['Status',      'left',   110],
                 ['Factor',      'right',  70],

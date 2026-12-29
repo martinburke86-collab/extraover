@@ -123,7 +123,7 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Subcontractor Register"
+        title="Subcontractors"
         subtitle="Accounts · payment certs · retention & RCT · compliance"
         actions={
           <div className="flex items-center gap-2">
@@ -131,13 +131,13 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
               <button onClick={importAll}
                 className="text-xs font-semibold px-3 py-2"
                 style={{ background: '#fff', color: '#1a45c0', border: '1px solid #d6e0ff', borderRadius: 9 }}>
-                + Add {unregistered.length} from Committed
+                Add {unregistered.length} from Committed
               </button>
             )}
             <button onClick={() => setAdding(a => !a)}
               className="text-xs font-semibold px-3 py-2 text-white"
               style={{ background: '#1c4ed8', borderRadius: 9 }}>
-              + Add subcontractor
+              Add subcontractor
             </button>
           </div>
         }
@@ -178,8 +178,8 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
           <div className="text-sm" style={{ color: '#8b93a1' }}>
             No subcontractor accounts yet.
             {unregistered.length > 0
-              ? ` ${unregistered.length} supplier${unregistered.length !== 1 ? 's' : ''} on the Committed sheet can be imported with one click above.`
-              : ' Add one above, or let orders on the Committed sheet seed the register.'}
+              ? ` ${unregistered.length} supplier${unregistered.length !== 1 ? 's' : ''} on the Committed sheet can be imported above.`
+              : ' Add one above, or import suppliers from the Committed sheet.'}
           </div>
         ) : (
           <div className="space-y-3" style={{ maxWidth: 1100 }}>
@@ -257,7 +257,7 @@ export default function SubcontractorsClient({ projectId, costCodes, variations,
                           Order value
                           <input type="number" min={0} defaultValue={sub.order_value || ''}
                             onBlur={e => patchSub(sub.id, { orderValue: Number(e.target.value) || null })}
-                            title="Standing order / subcontract value. Held here because Committed decays as costs are invoiced."
+                            title="Full order or subcontract value"
                             style={{ width: 90, border: '1px solid #e7e9ee', borderRadius: 6, padding: '2px 6px',
                               fontSize: 11, textAlign: 'right', background: '#eef2ff' }} />
                         </label>

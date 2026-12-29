@@ -21,7 +21,7 @@ const TEMPLATES: Record<ImportType, { cols: string[]; notes: string[] }> = {
     cols: ['Code', 'Description', 'Trade', 'Category', 'Notes'],
     notes: [
       'Code must be unique per project (e.g. PRE-010)',
-      'Trade must match a trade name in CVR Trade exactly',
+      'Trade must match an element name exactly',
       'Category must be one of: Labour, Plant, Materials, Subcontractor, Indirect',
       'If a code already exists it will be updated (upsert)',
     ],
@@ -80,7 +80,7 @@ export default function UploadModal({ projectId, type, onClose }: Props) {
 
   function handleFile(f: File) {
     if (!f.name.match(/\.(xlsx|xls|csv)$/i)) {
-      alert('Please upload an Excel (.xlsx / .xls) or CSV file')
+      alert('Upload an Excel (.xlsx, .xls) or CSV file.')
       return
     }
     setFile(f)

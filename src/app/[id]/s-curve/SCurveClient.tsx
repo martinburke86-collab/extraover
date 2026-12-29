@@ -463,7 +463,7 @@ export default function SCurveClient({
                         <div style={{ fontSize: 12, color: '#1a1d23', fontWeight: isAuto ? 600 : 400 }}>{label}</div>
                         {isAuto && (
                           <div style={{ fontSize: 10, color: '#5b626e', marginTop: 1 }}>
-                            Auto — cost × {marginPct}% margin, {lagMonths === 0 ? 'no lag' : `${lagMonths}m lag`}
+                            Auto: cost × {marginPct}% margin, {lagMonths === 0 ? 'no lag' : `${lagMonths}m lag`}
                           </div>
                         )}
                       </td>
@@ -573,9 +573,9 @@ export default function SCurveClient({
           {/* Legend */}
           <div className="px-4 py-3 border-t border-slate-200 bg-white flex items-center gap-6 text-[10px] text-slate-500">
             <span className="flex items-center gap-1.5"><span style={{ width: 16, height: 12, background: '#eef2ff', border: '0.5px solid #aeb4bf', borderRadius: 2, display: 'inline-block' }} />Hard key (your value)</span>
-            <span className="flex items-center gap-1.5"><span style={{ width: 16, height: 12, background: '#f8faff', border: '0.5px solid #aeb4bf', borderRadius: 2, display: 'inline-block' }} />S-curve calculated (italic)</span>
+            <span className="flex items-center gap-1.5"><span style={{ width: 16, height: 12, background: '#f8faff', border: '0.5px solid #aeb4bf', borderRadius: 2, display: 'inline-block' }} />S-curve (italic)</span>
             <span className="flex items-center gap-1.5"><span style={{ width: 16, height: 12, background: '#fff', border: '0.5px solid #e7e9ee', borderRadius: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aeb4bf', fontSize: 10 }} />Outside band</span>
-            <span className="ml-auto">Click any cell to enter an amount · Tab / Enter to move · S-curve slider per trade</span>
+            <span className="ml-auto">Click a cell to enter an amount · Tab or Enter to move</span>
           </div>
         </div>
       )}
@@ -700,7 +700,7 @@ export default function SCurveClient({
 
             {/* Monthly cost bars + cumulative lines */}
             <div style={{ background: '#fff', border: '0.5px solid #e7e9ee', borderRadius: 10, padding: '16px 16px 8px' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 12 }}>Monthly cost forecast by trade · cumulative cost & income</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 12 }}>Monthly cost forecast by element · cumulative cost & income</div>
               <div style={{ height: 360 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={stackedData} margin={{ top: 8, right: 20, bottom: 20, left: 56 }}
@@ -749,7 +749,7 @@ export default function SCurveClient({
 
             {/* Per-trade spend profile (S-curve preview) */}
             <div style={{ background: '#fff', border: '0.5px solid #e7e9ee', borderRadius: 10, padding: '16px 16px 8px' }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 12 }}>Cumulative spend profile by trade</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1a1d23', marginBottom: 12 }}>Cumulative spend profile by element</div>
               <div style={{ height: 300 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={(() => {
@@ -783,7 +783,7 @@ export default function SCurveClient({
                 </ResponsiveContainer>
               </div>
               <p style={{ fontSize: 10, color: '#8b93a1', marginTop: 8 }}>
-                S-curve shape per trade controls the slope of each line. Adjust sliders on the Forecast Grid tab.
+                Set each element's curve shape on the Forecast Grid tab.
               </p>
             </div>
 
@@ -848,7 +848,7 @@ export default function SCurveClient({
               })}
             </tbody>
           </table>
-          <p className="text-[11px] text-gray-400 mt-3">Yellow cells editable. Monthly columns auto-calculate. Click Save History to persist.</p>
+          <p className="text-[11px] text-gray-400 mt-3">Edit the blue cells, then click Save History.</p>
         </div>
       )}
     </div>

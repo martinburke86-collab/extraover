@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui'
 import { useRouter } from 'next/navigation'
 import { useGridNav } from '@/lib/tableUtils'
 import GridInput from '@/components/GridInput'
+import { useTerms } from '@/lib/termsContext'
 
 interface Props { trades: TradeSummary[]; projectId: string }
 
@@ -17,6 +18,7 @@ const METHOD_BG: Record<string, string> = {
 }
 
 export default function TradeClient({ trades, projectId }: Props) {
+  const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const gridNav = useGridNav()
@@ -88,7 +90,7 @@ export default function TradeClient({ trades, projectId }: Props) {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="CVR Trade Breakdown"
+        title={terms.cvr}
         subtitle="EFC = Cost to Date + Committed + Uncommitted Forecast"
         actions={
           <div className="flex items-center gap-1.5">
@@ -123,14 +125,14 @@ export default function TradeClient({ trades, projectId }: Props) {
         <table className="ss-table" style={{ minWidth: 1300 }} onKeyDown={gridNav}>
           <thead>
             <tr>
-              <th colSpan={2} style={{ textAlign: 'left' }}>Trade</th>
+              <th colSpan={2} style={{ textAlign: 'left' }}>Element</th>
               <th colSpan={4} style={{ background: '#2d5a9a', textAlign: 'center' }}>Value</th>
               <th colSpan={3} style={{ background: '#253f6a', textAlign: 'center' }}>Costs to Date</th>
               <th colSpan={3} style={{ background: '#3a6b4a', textAlign: 'center' }}>EFC Build-Up</th>
               <th colSpan={4} style={{ background: '#7a4a15', textAlign: 'center' }}>Profit / Loss</th>
             </tr>
             <tr>
-              <th style={{ textAlign: 'left', width: 150 }}>Element</th>
+              <th style={{ textAlign: 'left', width: 150 }}>Name</th>
               <th style={{ width: 140 }}>Method</th>
               <th style={{ textAlign: 'right', width: 110 }}>Budget</th>
               <th style={{ textAlign: 'right', width: 110, background: '#2d5a9a' }}>Val Certified</th>
@@ -229,7 +231,7 @@ export default function TradeClient({ trades, projectId }: Props) {
       </div>
 
       <div className="px-6 py-2 bg-surface-container-low border-t text-[10px] text-on-surface-variant flex-shrink-0">
-        Yellow cells are editable · Tab / Enter / Arrow keys to navigate · Changes save automatically
+        Blue cells are editable · Tab, Enter or arrow keys to move · Saves automatically
       </div>
     </div>
   )

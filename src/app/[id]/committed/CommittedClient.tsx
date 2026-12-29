@@ -8,6 +8,7 @@ import { Plus, Trash2, Upload } from 'lucide-react'
 import UploadModal from '@/components/UploadModal'
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/Toast'
+import { useTerms } from '@/lib/termsContext'
 
 type Line = {
   id: string; supplier: string | null; description: string | null; status: string
@@ -29,6 +30,7 @@ const STATUS_CFG: Record<string, { bg: string; text: string }> = {
 }
 
 export default function CommittedClient({ lines, costCodes, variations, projectId }: { lines: Line[]; costCodes: CC[]; variations: VO[]; projectId: string }) {
+  const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const { toast } = useToast()
@@ -117,16 +119,16 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <PageHeader title="Committed Costs Register" subtitle="Remaining commitment \u2014 reduce each line as costs are invoiced. EFC = Cost to Date + Committed + Uncommitted"
+      <PageHeader title={terms.committed} subtitle="Remaining commitment. Reduce each line as costs are invoiced. EFC = Cost to Date + Committed + Uncommitted"
         actions={
           <div className="flex items-center gap-2">
             <button onClick={() => setShowUpload(true)}
               className="border border-[#5b626e] text-[#5b626e] px-3 py-1.5 rounded text-xs flex items-center gap-1.5 hover:bg-[#E8EDF7]">
-              <Upload size={13} /> Import Excel
+              <Upload size={13} /> Import
             </button>
             <button onClick={() => setAdding(true)}
               className="bg-primary text-white px-3 py-1.5 rounded text-xs flex items-center gap-1.5 hover:bg-[#1A3A7A] font-semibold">
-              <Plus size={13} /> Add Commitment
+              <Plus size={13} /> Add commitment
             </button>
           </div>
         }
@@ -172,7 +174,7 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
             <tr>
               <th style={{ width: 32, textAlign: 'center' }}>#</th>
               <th style={{ width: 80,  textAlign: 'left' }}>Code</th>
-              <th style={{ width: 130, textAlign: 'left' }}>Trade</th>
+              <th style={{ width: 130, textAlign: 'left' }}>Element</th>
               <th style={{ width: 160, textAlign: 'left' }}>Supplier</th>
               <th style={{ minWidth: 180, textAlign: 'left' }}>Description</th>
               <th style={{ width: 110, textAlign: 'center' }}>Status</th>
@@ -180,7 +182,7 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
               <th style={{ width: 60,  textAlign: 'center' }}>Unit</th>
               <th style={{ width: 120, textAlign: 'right' }}>Unit rate</th>
               <th style={{ width: 130, textAlign: 'right' }}>Total</th>
-              <th style={{ width: 90, textAlign: 'center' }} title="Tag this order to a variation. Tagged lines drive the Coded cost column on the Variations register.">VO</th>
+              <th style={{ width: 90, textAlign: 'center' }} title="Variation this order is coded to">VO</th>
               <th style={{ width: 40 }}></th>
             </tr>
           </thead>

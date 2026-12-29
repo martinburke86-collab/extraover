@@ -8,6 +8,7 @@ import { Plus, Trash2, Upload } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/Toast'
 import ImportModal from '@/components/ImportModal'
+import { useTerms } from '@/lib/termsContext'
 
 type Line = {
   id: string; cost_code_id: string; posted_cost: number; accruals: number
@@ -19,6 +20,7 @@ type VO = { id: string; ref: string; description: string }
 type AccrualSuggestion = { costCodeId: string; code: string; suppliers: string[]; certified: number; posted: number; suggested: number }
 
 export default function CTDClient({ lines, costCodes, variations, accrualSuggestions = [], projectId }: { lines: Line[]; costCodes: CC[]; variations: VO[]; accrualSuggestions?: AccrualSuggestion[]; projectId: string }) {
+  const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const { toast } = useToast()
@@ -144,17 +146,17 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Cost to Date"
+        title={terms.costToDate}
         subtitle="Posted costs & accruals by cost code"
         actions={
           <div className="flex items-center gap-2">
             <button onClick={() => setShowImport(true)}
               className="border border-[#5b626e] text-[#5b626e] px-3 py-1.5 rounded text-xs flex items-center gap-1.5 hover:bg-[#f3faf6]">
-              <Upload size={13} /> Import CSV
+              <Upload size={13} /> Import
             </button>
             <button onClick={() => setAdding(true)}
               className="bg-primary text-white px-3 py-1.5 rounded text-xs flex items-center gap-1.5 hover:bg-primary-dim font-semibold">
-              <Plus size={13} /> Add Line
+              <Plus size={13} /> Add line
             </button>
           </div>
         }
@@ -190,14 +192,14 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
         <div style={{ background: '#eef2ff', borderBottom: '1px solid #d6e0ff', padding: '8px 20px', flexShrink: 0 }}>
           <div style={{ fontSize: 10.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em',
             color: '#1a45c0', fontFamily: "'IBM Plex Mono', monospace", marginBottom: 4 }}>
-            Suggested accruals — sub certified less posted
+            Suggested accruals: certified less posted
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {accrualSuggestions.map(sg => {
               const line = lines.find(l => l.cost_code_id === sg.costCodeId)
               return (
                 <button key={sg.costCodeId}
-                  title={`${sg.suppliers.join(', ')} certified ${sg.certified.toLocaleString('en-IE')} less posted ${sg.posted.toLocaleString('en-IE')}. Click to set as the accrual on ${sg.code}.`}
+                  title={`Certified ${sg.certified.toLocaleString('en-IE')} less posted ${sg.posted.toLocaleString('en-IE')}. Click to accrue.`}
                   onClick={() => { if (line) saveCell(line.id, 'accruals', sg.suggested) }}
                   disabled={!line}
                   style={{ fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 7, cursor: line ? 'pointer' : 'not-allowed',
@@ -216,12 +218,12 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
               <th style={{ width: 32, textAlign: 'center' }}>#</th>
               <th style={{ width: 80, textAlign: 'left' }}>Code</th>
               <th style={{ textAlign: 'left', minWidth: 180 }}>Description</th>
-              <th style={{ width: 130, textAlign: 'left' }}>Trade</th>
+              <th style={{ width: 130, textAlign: 'left' }}>Element</th>
               <th style={{ width: 120, textAlign: 'right' }}>Posted cost</th>
               <th style={{ width: 120, textAlign: 'right' }}>Accruals</th>
               <th style={{ width: 120, textAlign: 'right' }}>Sub recon</th>
               <th style={{ width: 130, textAlign: 'right' }}>Total CTD</th>
-              <th style={{ width: 90, textAlign: 'center' }} title="Tag this line to a variation. Tagged lines drive the Coded cost column on the Variations register.">VO</th>
+              <th style={{ width: 90, textAlign: 'center' }} title="Variation this line is coded to">VO</th>
               <th style={{ width: 40 }}></th>
             </tr>
           </thead>
@@ -234,7 +236,7 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
                   <select value={newLine.code} autoFocus onChange={e => setNewLine(p => ({ ...p, code: e.target.value }))}
                     className="border rounded px-2 py-1 text-xs w-full focus:outline-none focus:ring-1 focus:ring-primary"
                     style={{ background: '#eef2ff' }}>
-                    <option value="">— Select cost code —</option>
+                    <option value="">Select cost code</option>
                     {costCodes.map(c => <option key={c.code} value={c.code}>{c.code} · {c.description}</option>)}
                   </select>
                 </td>
@@ -260,7 +262,7 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
 
             {filtered.length === 0 && !adding && (
               <tr><td colSpan={10} style={{ padding: '48px', textAlign: 'center', color: '#8b93a1', fontSize: 13 }}>
-                No cost lines yet. Click "Add Line" to start entering costs.
+                No cost lines yet. Click "Add line" to start entering costs.
               </td></tr>
             )}
 
@@ -306,7 +308,7 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
                   </td>
                   <td style={{ padding: '2px 4px' }}>
                     <select value={getVO(l.id)} onChange={e => saveVO(l.id, e.target.value)}
-                      title={getVO(l.id) ? 'Line tagged to a variation' : 'No variation tag'}
+                      title={getVO(l.id) ? 'Coded to a variation' : 'Not coded to a variation'}
                       className="w-full text-[10px] focus:outline-none focus:ring-1 focus:ring-primary rounded px-1 py-1"
                       style={{ background: getVO(l.id) ? '#EEF6E7' : '#fff', border: '0.5px solid #e7e9ee', color: getVO(l.id) ? '#0a6e44' : '#8b93a1', fontWeight: 600 }}>
                       <option value="">{'\u2013'}</option>

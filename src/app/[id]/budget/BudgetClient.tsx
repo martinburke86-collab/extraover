@@ -112,7 +112,7 @@ export default function BudgetClient({
   }
 
   async function deleteRow(id: string, name: string) {
-    if (!confirm(`Remove "${name}" from this project? This will also remove all cost codes and data linked to this element.`)) return
+    if (!confirm(`Remove "${name}" and all its cost codes and data?`)) return
     await fetch(`/api/projects/${projectId}/elements`, {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tradeId: id }),
@@ -147,18 +147,18 @@ export default function BudgetClient({
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Budget Formation"
+        title="Budget"
         subtitle="Set element budgets · Compare against EFC"
         actions={
           role !== 'viewer' ? (
             <div className="flex items-center gap-2">
               <button onClick={() => setShowUpload(p => !p)}
                 className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 rounded text-xs font-semibold text-slate-600 hover:bg-slate-50">
-                <Upload size={13} /> Import CSV / XLSX
+                <Upload size={13} /> Import
               </button>
               <button onClick={() => setAdding(true)}
                 className="flex items-center gap-1.5 px-4 py-1.5 rounded text-xs font-semibold text-white bg-[#1a1d23] hover:bg-[#253f6a]">
-                <Plus size={13} /> Add Element
+                <Plus size={13} /> Add element
               </button>
             </div>
           ) : null
@@ -227,7 +227,7 @@ export default function BudgetClient({
           <thead>
             <tr>
               <th style={{ width: 32, textAlign: 'center' }}>#</th>
-              <th style={{ minWidth: 200, textAlign: 'left' }}>Element / Trade</th>
+              <th style={{ minWidth: 200, textAlign: 'left' }}>Element</th>
               <th style={{ width: 130, textAlign: 'right' }}>Budget (€)</th>
               <th style={{ width: 130, textAlign: 'right' }}>EFC</th>
               <th style={{ width: 130, textAlign: 'right' }}>Cost to Date</th>
@@ -383,7 +383,7 @@ export default function BudgetClient({
           className="px-6 py-2 flex items-center gap-2 cursor-pointer select-none"
           onClick={() => setShowAdjust(p => !p)}>
           <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Budget Adjustments</span>
-          <span className="text-[10px] text-slate-400 ml-1">— reallocate between elements, total stays the same</span>
+          <span className="text-[10px] text-slate-400 ml-1">Move budget between elements</span>
           <span className="ml-auto text-slate-400 text-[11px]">{showAdjust ? '▲' : '▼'}</span>
         </div>
         {showAdjust && (
@@ -426,14 +426,14 @@ export default function BudgetClient({
               )}
             </div>
             <p className="text-[10px] text-slate-400 mt-2">
-              Moves budget from one element to another. Total budget stays the same. Changes save immediately.
+              Total budget stays the same. Changes save immediately.
             </p>
           </div>
         )}
       </div>
 
       <div className="px-6 py-2 bg-white border-t text-[10px] text-on-surface-variant flex-shrink-0">
-        Budget cells are yellow and editable · Saves automatically · Variance = Budget − EFC · Green = on budget, Amber = within 5%, Red = over
+        Edit budgets in the blue cells · Saves automatically · Variance = Budget − EFC · Green on budget, amber within 5%, red over
       </div>
     </div>
   )

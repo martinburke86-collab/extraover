@@ -10,7 +10,7 @@ export default function ViewerBanner({ role }: { role: Role }) {
     }}>
       <span className="material-symbols-outlined" style={{ fontSize: 15, color: '#1e40af' }}>visibility</span>
       <span style={{ fontSize: 12, color: '#1e40af', fontWeight: 500 }}>
-        Read-only access — you can view this data but cannot make changes.
+        Read-only: you can view but not edit.
       </span>
     </div>
   )

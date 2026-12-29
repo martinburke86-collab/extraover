@@ -375,7 +375,7 @@ function StepReview({ details, contract, selected, budgets }: {
       </div>
 
       <p className="text-xs text-on-surface-variant">
-        Cost codes are pre-loaded from the BCIS register. You'll land on the dashboard — enter data in the input sheets.
+        Next, add cost codes, then enter costs on the input sheets.
       </p>
     </div>
   )
@@ -565,7 +565,7 @@ export default function SetupWizard() {
         <div className="mt-4 bg-surface-container-lowest rounded-xl border border-outline-variant/20 px-7 py-4 flex items-center justify-between gap-4">
           <div>
             <div className="text-xs font-bold text-on-surface">Want to look around first?</div>
-            <div className="text-xs text-on-surface-variant">Open a fully worked demo project. You can delete it from its Settings page at any time.</div>
+            <div className="text-xs text-on-surface-variant">Open a worked demo project. Delete it from its Settings page when done.</div>
           </div>
           <DemoProjectButton label="Explore demo project" className="shrink-0" />
         </div>

@@ -112,7 +112,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Executive Dashboard"
+        title="Dashboard"
         subtitle={kpis.projectName
           ? kpis.projectName + ' · ' + new Date().toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })
           : new Date().toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })}
@@ -259,7 +259,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
               <div className="flex flex-wrap gap-4 mt-3 text-[10px] text-on-surface-variant">
                 <span className="flex items-center gap-1.5">
                   <span style={{ width: 20, height: 2.5, background: '#c8412a', display: 'inline-block', borderRadius: 2 }} />
-                  EFC — if trending up, cost is growing
+                  EFC
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span style={{ width: 20, height: 2, background: '#1a1d23', display: 'inline-block', borderRadius: 2 }} />
@@ -282,7 +282,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
               <div>
                 <div className="text-sm font-semibold text-on-surface">EFC trend will appear here</div>
                 <div className="text-[11px] text-on-surface-variant mt-0.5">
-                  Lock your first period from Settings → Lock Period to start tracking EFC movement over time.
+                  Lock a period on Period History to track EFC movement.
                 </div>
               </div>
             </div>
@@ -311,7 +311,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
             <Panel accent={cvGood ? 'primary' : 'error'}>
               <div className="p-4 md:p-5">
                 <div className="flex items-center justify-between mb-3">
-                  <SectionTitle>Earned Value — Profit to Date</SectionTitle>
+                  <SectionTitle>Earned Value: Profit to Date</SectionTitle>
                   <div className={clx('px-2.5 py-1 rounded text-[11px] font-bold',
                     profitGood ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800')}>
                     {profitGood ? '▲ Profitable' : '▼ Loss position'}
@@ -354,7 +354,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                       }} />
                     </div>
                     <div className="text-[9px] text-on-surface-variant mt-1">
-                      {cvGood ? 'Spending less than the value earned — cost efficient' : 'Spending more than the value earned — investigate'}
+                      {cvGood ? 'Spending less than value earned' : 'Spending more than value earned'}
                     </div>
                   </div>
                   <div>
@@ -481,7 +481,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
           <div className="flex flex-col gap-4">
             <Panel accent="amber">
               <div className="p-4 md:p-5">
-                <SectionTitle>Trade Performance</SectionTitle>
+                <SectionTitle>Element Performance</SectionTitle>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
                   <div>
                     <h4 className="text-[9px] font-black text-tertiary uppercase tracking-widest mb-2">Profit positions</h4>

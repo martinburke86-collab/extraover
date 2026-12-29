@@ -54,7 +54,7 @@ function Dot({ status }: { status: Status }) {
   )
 }
 
-export default function PortfolioClient({ summaries }: { summaries: ProjectSummary[] }) {
+export default function PortfolioClient({ summaries, canManageUsers = false }: { summaries: ProjectSummary[]; canManageUsers?: boolean }) {
   const router = useRouter()
   const [filter, setFilter] = useState<Filter>('all')
   const [expandedFlags, setExpandedFlags] = useState(false)
@@ -137,6 +137,13 @@ export default function PortfolioClient({ summaries }: { summaries: ProjectSumma
           <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)' }}>
             {summaries.length} project{summaries.length !== 1 ? 's' : ''} · {new Date().toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })}
           </span>
+          {canManageUsers && (
+            <a href="/admin/users"
+              className="text-xs font-medium px-3.5 py-1.5 rounded-md text-white/80 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-1.5">
+              <span className="material-symbols-outlined" style={{ fontSize: 15 }}>admin_panel_settings</span>
+              Manage users
+            </a>
+          )}
           <RestoreBackupButton />
           <DemoProjectButton />
           <button

@@ -12,7 +12,7 @@ export default function SetupClient() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-    if (!name.trim())          { setError('Please enter your full name.'); return }
+    if (!name.trim())          { setError('Enter your full name.'); return }
     if (password !== confirm)  { setError('Passwords do not match.'); return }
     if (password.length < 8)   { setError('Password must be at least 8 characters.'); return }
     setLoading(true)
@@ -26,7 +26,7 @@ export default function SetupClient() {
 
     if (!createRes.ok) {
       const data = await createRes.json().catch(() => ({}))
-      setError(data.error || `Server error (${createRes.status}) — check Vercel logs`)
+      setError(data.error || `Server error (${createRes.status}). Check the Vercel logs.`)
       setLoading(false)
       return
     }
@@ -66,7 +66,7 @@ export default function SetupClient() {
           </div>
           <form onSubmit={handleSubmit} style={{ padding: '28px 32px' }}>
             <div style={{ background: '#e7f6ee', border: '0.5px solid #DEE5B5', borderRadius: 8, padding: '10px 14px', marginBottom: 20, fontSize: 12, color: '#0a6e44' }}>
-              First-time setup. This account will be the Owner — you can add more users from the Admin panel once signed in.
+              This first account is the Owner. Add more users from the Admin panel.
             </div>
 
             {[

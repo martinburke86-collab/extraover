@@ -9,6 +9,7 @@ import GridInput from '@/components/GridInput'
 import ViewerBanner from '@/components/ViewerBanner'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Role } from '@/lib/roleUtils'
+import { useTerms } from '@/lib/termsContext'
 
 type Variation = {
   id: string; ref: string; description: string; status: string
@@ -49,6 +50,7 @@ function StatusBadge({ status }: { status: string }) {
 export default function VariationsClient({ variations: initial, projectId, role = 'editor' }: {
   variations: Variation[]; projectId: string; role?: Role
 }) {
+  const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const gridNav = useGridNav()
@@ -157,13 +159,13 @@ export default function VariationsClient({ variations: initial, projectId, role 
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Variations Register"
-        subtitle="Track all contract variations — status, income, cost and recovery"
+        title={terms.variations}
+        subtitle="Status, income, cost and recovery for each variation"
         actions={
           role !== 'viewer' ? (
             <button onClick={() => { setAdding(true); setNewRow({ status: 'Instructed', pct_complete: 0 }) }}
               className="flex items-center gap-1.5 px-4 py-2 rounded text-sm font-semibold text-white bg-primary hover:bg-primary-dim">
-              <Plus size={14} /> Add Variation
+              <Plus size={14} /> Add variation
             </button>
           ) : null
         }
@@ -231,7 +233,7 @@ export default function VariationsClient({ variations: initial, projectId, role 
               <th style={{ width: 95,  textAlign: 'center' }}>Date appr.</th>
               <th style={{ width: 110, textAlign: 'right' }}>Income value</th>
               <th style={{ width: 110, textAlign: 'right' }}>Cost est.</th>
-              <th style={{ width: 110, textAlign: 'right' }} title="Derived from cost, committed and forecast lines tagged to this VO. Read-only.">Coded cost</th>
+              <th style={{ width: 110, textAlign: 'right' }} title="Sum of lines coded to this VO">Coded cost</th>
               <th style={{ width: 80,  textAlign: 'right' }}>% Complete</th>
               <th style={{ width: 110, textAlign: 'right' }}>Margin</th>
               <th style={{ minWidth: 150, textAlign: 'left' }}>Notes</th>
@@ -298,7 +300,7 @@ export default function VariationsClient({ variations: initial, projectId, role 
 
             {filtered.length === 0 && !adding && (
               <tr><td colSpan={16} style={{ padding: '48px', textAlign: 'center', color: '#8b93a1', fontSize: 13 }}>
-                No variations{statusFilter !== 'All' ? ` with status "${statusFilter}"` : ''}. Click Add Variation to get started.
+                No variations{statusFilter !== 'All' ? ` with status "${statusFilter}"` : ''}. Click Add variation to get started.
               </td></tr>
             )}
 
@@ -360,8 +362,8 @@ export default function VariationsClient({ variations: initial, projectId, role 
                   <td>
                     <div className="ss-cell-ro ss-cell-ro-r"
                       title={coded > 0
-                        ? `Sum of lines tagged to ${v.ref} on Cost to Date, Committed and Forecast.${codedGap !== 0 ? ` ${codedGap > 0 ? '+' : ''}${Math.round(codedGap).toLocaleString('en-IE')} vs estimate.` : ''}`
-                        : `No lines tagged to ${v.ref} yet. Tag lines on the Cost to Date, Committed or Forecast sheets.`}
+                        ? `Lines coded to ${v.ref}.${codedGap !== 0 ? ` ${codedGap > 0 ? '+' : ''}${Math.round(codedGap).toLocaleString('en-IE')} vs estimate.` : ''}`
+                        : `No lines coded to ${v.ref} yet`}
                       style={{ fontVariantNumeric: 'tabular-nums', color: coded === 0 ? '#8b93a1' : (codedGap > 0 ? '#a23015' : '#1a1d23'), fontWeight: 600 }}>
                       {coded > 0 ? fmt(coded) : '\u2014'}
                     </div>
@@ -419,7 +421,7 @@ export default function VariationsClient({ variations: initial, projectId, role 
       </div>
 
       <div className="px-6 py-2 bg-white border-t text-[10px] text-on-surface-variant flex-shrink-0">
-        Tab / Enter / Arrow keys to navigate · Changes save automatically on blur · Yellow = editable
+        Blue cells are editable · Tab, Enter or arrow keys to move · Saves automatically
       </div>
     </div>
   )

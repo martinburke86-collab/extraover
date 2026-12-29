@@ -52,11 +52,11 @@ export default async function ChecksPage({ params }: { params: { id: string } })
     { label: 'Unrecognised codes in Cost to Date', count: ctdMissing,        severity: sev(ctdMissing),        desc: 'CTD lines whose cost code has no matching record in Cost Codes master.', action: 'Add the missing codes to Cost Codes, then re-link.', link: 'cost-to-date' },
     { label: 'Unrecognised codes in Committed',    count: commMissing,       severity: sev(commMissing),       desc: 'Committed lines with a cost code not found in the master register.',  action: 'Add the missing codes to Cost Codes.', link: 'committed' },
     { label: 'Unrecognised codes in Forecast',     count: fcstMissing,       severity: sev(fcstMissing),       desc: 'Forecast lines with a cost code not found in the master register.',    action: 'Add the missing codes to Cost Codes.', link: 'forecast' },
-    { label: 'Costs in CTD with no code',          count: ctdNoCode,         severity: sev(ctdNoCode),         desc: 'CTD lines with a cost/accrual but no valid code — will not roll up to any trade.', action: 'Assign a Cost Code to all non-zero CTD lines.', link: 'cost-to-date' },
+    { label: 'Costs in CTD with no code',          count: ctdNoCode,         severity: sev(ctdNoCode),         desc: 'CTD lines with cost but no valid code. They roll up to no element.', action: 'Assign a Cost Code to all non-zero CTD lines.', link: 'cost-to-date' },
     { label: 'Committed values with no code',      count: commNoCode,        severity: sev(commNoCode),        desc: 'Committed lines with a value but no valid code.',                      action: 'Assign a Cost Code to all non-zero committed lines.', link: 'committed' },
-    { label: 'Cost codes missing Trade',           count: codesMissingTrade, severity: sev(codesMissingTrade, false), desc: 'Codes with no Trade — these will not appear in any trade total on CVR Trade.', action: 'Go to Cost Codes → assign a Trade to every code.', link: 'cost-codes' },
+    { label: 'Cost codes missing an element',     count: codesMissingTrade, severity: sev(codesMissingTrade, false), desc: 'Codes with no element are left out of every element total.', action: 'On Cost Codes, give every code an element.', link: 'cost-codes' },
     { label: 'Cost codes missing Category',        count: codesMissingCat,   severity: sev(codesMissingCat, false),  desc: 'Codes with no Category (Labour/Plant/Materials/Subcontractor/Indirect).', action: 'Go to Cost Codes → assign a Category to every code.', link: 'cost-codes' },
-    { label: 'Active trades without Value Certified', count: tradesNoCert,   severity: sev(tradesNoCert, false),  desc: 'Trades with posted costs but Value Certified = 0 — likely underclaiming.', action: 'Go to CVR Trade → enter Value Certified for all active trades.', link: 'trade' },
+    { label: 'Active elements without value certified', count: tradesNoCert,   severity: sev(tradesNoCert, false),  desc: 'Elements with posted cost but no value certified. Likely underclaiming.', action: 'On the CVR Table, enter value certified for each active element.', link: 'trade' },
     { label: 'Contract sum entered',               count: contractMissing,   severity: sev(contractMissing),   desc: 'Contract Sum must be set for all financial KPIs to calculate correctly.', action: 'Go to Settings → enter the Original Contract Sum.', link: 'settings' },
     { label: 'Programme dates entered',            count: datesMissing,      severity: sev(datesMissing, false), desc: 'Revised Start and Finish dates needed for weeks elapsed/remaining.', action: 'Go to Settings → enter the programme dates.', link: 'settings' },
     { label: 'Cost codes in register',             count: totalCodes,        severity: totalCodes > 0 ? 'ok' : 'warn',  desc: 'Total cost codes defined in master.', action: 'Add cost codes to the Cost Code register.', link: 'cost-codes' },
@@ -80,8 +80,8 @@ export default async function ChecksPage({ params }: { params: { id: string } })
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
-        title="Data Quality Checks"
-        subtitle={`${oks} passing · ${warnings} warnings · ${errors} errors — refreshes on every load`}
+        title="Checks"
+        subtitle={`${oks} passing · ${warnings} warnings · ${errors} errors`}
         actions={
           <div className={clx('px-3 py-1.5 rounded-md text-sm font-bold flex items-center gap-2',
             overall === 'ok' ? 'bg-green-50 text-green-700' : overall === 'error' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'

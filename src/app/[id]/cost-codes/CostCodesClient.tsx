@@ -66,17 +66,17 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <PageHeader title="Cost Code Register"
-        subtitle={`${codes.length} codes · ${uniqueTrades.length - 1} trades`}
+      <PageHeader title="Cost Codes"
+        subtitle={`${codes.length} codes · ${uniqueTrades.length - 1} elements`}
         actions={
           <div className="flex items-center gap-2">
             <button onClick={() => setShowUpload(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 border border-outline rounded text-xs font-bold text-on-surface-variant hover:bg-surface-container transition-colors">
-              <Upload size={13} /> Import CSV
+              <Upload size={13} /> Import
             </button>
             <button onClick={() => { setAdding(true); setNewForm({ code:'', description:'', trade: trades[0]||'', notes:'' }) }}
               className="flex items-center gap-1.5 px-4 py-1.5 bg-primary text-on-primary rounded text-xs font-bold hover:bg-primary-dim transition-colors">
-              <Plus size={13} /> Add Code
+              <Plus size={13} /> Add code
             </button>
           </div>
         }
@@ -107,7 +107,7 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
               <th style={{ width: 32, textAlign: 'center' }}>#</th>
               <th style={{ width: 100, textAlign: 'left' }}>Code</th>
               <th style={{ minWidth: 280, textAlign: 'left' }}>Description</th>
-              <th style={{ width: 180, textAlign: 'left' }}>Trade / Element</th>
+              <th style={{ width: 180, textAlign: 'left' }}>Element</th>
               <th style={{ minWidth: 180, textAlign: 'left' }}>Notes</th>
               <th style={{ width: 60 }}></th>
             </tr>
@@ -148,7 +148,7 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
 
             {filtered.length === 0 && !adding && (
               <tr><td colSpan={6} style={{ padding: '48px', textAlign: 'center', color: '#8b93a1', fontSize: 13 }}>
-                {search || tradeFilter !== 'All' ? 'No codes match the current filter.' : 'No cost codes yet. Click Add Code or Import CSV.'}
+                {search || tradeFilter !== 'All' ? 'No codes match the current filter.' : 'No cost codes yet. Click Add code or Import.'}
               </td></tr>
             )}
 
@@ -209,7 +209,7 @@ export default function CostCodesClient({ codes: initial, projectId, trades }: P
       </div>
 
       <div className="flex-shrink-0 bg-white border-t px-6 py-2 text-[10px] text-on-surface-variant">
-        Tab / Arrow keys to navigate · Enter to edit · Category column removed — use trade grouping instead
+        Tab or arrow keys to move · Enter to edit
       </div>
 
       {showUpload && <UploadModal projectId={projectId} type="cost-codes" onClose={() => { setShowUpload(false); start(() => router.refresh()) }} />}

@@ -86,7 +86,7 @@ function ByElement({ lines }: { lines: Line[] }) {
       <thead className="sticky top-0 z-10">
         <tr>
           {[
-            ['Element / Trade', 'left', 'w-[28%]'],
+            ['Element', 'left', 'w-[28%]'],
             ['Cost codes',      'right','w-16'],
             ['CTD',             'right','w-[15%]'],
             ['Committed',       'right','w-[15%]'],
@@ -182,7 +182,7 @@ function ByCostCode({ lines }: { lines: Line[] }) {
             {[
               ['Code',        'left', 'w-24'],
               ['Description', 'left', 'w-[22%]'],
-              ['Trade',       'left', 'w-[14%]'],
+              ['Element',     'left', 'w-[14%]'],
               ['Category',    'left', 'w-[11%]'],
               ['CTD',         'right','w-[12%]'],
               ['Committed',   'right','w-[12%]'],
@@ -404,7 +404,7 @@ export default function EFCBreakdownClient({ lines, projectId }: { lines: Line[]
 
       {/* Footer note */}
       <div className="bg-surface-container-low border-t px-6 py-2 text-[11px] text-on-surface-variant flex-shrink-0">
-        EFC = Cost to Date + Committed (excl. Cancelled) + Forecast to Complete · All values from live data · Edit in CTD, Committed, and Forecast sheets
+        EFC = Cost to Date + Committed (excl. cancelled) + Forecast to Complete · Edit on the CTD, Committed and Forecast sheets
       </div>
     </div>
   )

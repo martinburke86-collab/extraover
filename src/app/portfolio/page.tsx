@@ -111,5 +111,5 @@ export default async function PortfolioPage() {
     }
   }))
 
-  return <PortfolioClient summaries={summaries} />
+  return <PortfolioClient summaries={summaries} canManageUsers={globalRole === 'owner'} />
 }

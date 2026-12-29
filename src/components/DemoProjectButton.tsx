@@ -25,7 +25,7 @@ export default function DemoProjectButton({ label = 'Add demo project', classNam
   return (
     <span className={`inline-flex flex-col items-end ${className}`}>
       <button onClick={create} disabled={busy}
-        title="Adds a fully worked sample project for you to explore. Your other projects are not changed."
+        title="Add a worked sample project"
         className="text-xs font-medium px-3.5 py-1.5 rounded-md bg-surface text-primary border border-primary-fixed-dim hover:bg-primary-container disabled:opacity-50 transition-colors">
         {busy ? 'Building demo...' : label}
       </button>

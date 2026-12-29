@@ -52,7 +52,7 @@ export async function POST(req: Request) {
       const countR = await db.execute('SELECT COUNT(*) as n FROM users')
       const count  = Number((countR.rows[0] as any)?.n ?? 0)
       if (count > 0)
-        return NextResponse.json({ error: 'Setup already complete — sign in instead' }, { status: 403 })
+        return NextResponse.json({ error: 'Setup is already complete. Sign in instead.' }, { status: 403 })
     } else {
       const session = await requireOwner()
       if (!session) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
