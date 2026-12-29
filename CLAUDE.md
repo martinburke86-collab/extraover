@@ -107,6 +107,12 @@ Write `lump_basis` on every `prelim_items` INSERT.
   source of truth; `projects.approved_vars` only applies to register-less
   projects. Every screen showing approved variations must read the same value.
 
+Projected P/L = projected final value less EFC (v61). Projected final value is
+the adjusted contract sum, shared to elements by budget (by EFC when no budgets
+are set) in `getTradeSummaries`, so the elements add up to the dashboard's
+forecast margin. Value certified to date never feeds a projected figure.
+`getAdjustedSum()` is the only place the adjusted contract sum is worked out.
+
 ### 4. Enter once, at the lowest level
 Every figure is entered once, at the lowest level it exists (cost code line,
 prelim item, sub cert, VO). Everywhere else it is read-only and derived.
@@ -118,7 +124,7 @@ for them, and add a health check when two sources can drift.
 ### 5. Release discipline
 Every release that goes to main:
 - Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v60`) to the next number.
+  `ExtraOver v61`) to the next number.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 

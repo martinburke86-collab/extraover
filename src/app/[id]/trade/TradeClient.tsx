@@ -76,9 +76,9 @@ export default function TradeClient({ trades, projectId }: Props) {
     return t.totalCTD + t.committed + Math.max(0, t.budget - t.totalCTD - t.committed)
   }
 
+  // Projected final value: the element's share of the adjusted contract sum
   function liveFV(t: TradeSummary): number {
-    const e = getEdit(t.id)
-    return e.vc + e.vna + e.adj
+    return t.finalValue
   }
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,7 +93,7 @@ export default function TradeClient({ trades, projectId }: Props) {
     <div className="flex flex-col h-full overflow-hidden">
       <PageHeader
         title={terms.cvr}
-        subtitle="EFC = Cost to Date + Committed + Uncommitted Forecast"
+        subtitle="EFC = Cost to Date + Committed + Uncommitted Forecast · Proj P/L = Proj Value less EFC"
         actions={
           <div className="flex items-center gap-1.5">
             {Object.entries({ 'Prelims Calc': '#c3e8d3', 'Budget Remaining': '#dae2fd', 'Forecast Sheet': '#DEE5B5', 'Hard Key': '#fcf2e2' }).map(([k, bg]) => (
@@ -108,7 +108,7 @@ export default function TradeClient({ trades, projectId }: Props) {
       <div className="flex-shrink-0 border-b border-outline-variant/20 bg-white">
         <div className="flex items-stretch divide-x divide-outline-variant/20">
           {[
-            { label: 'Final Value',  val: totals.fv,          accent: '#5b626e', figure: 'finalValue' as const },
+            { label: 'Proj Value',   val: totals.fv,          accent: '#5b626e', figure: 'finalValue' as const },
             { label: 'Cost to Date', val: totals.ctd,         accent: '#5b626e', figure: 'ctd' as const },
             { label: 'Committed',    val: totals.committed,   accent: '#5b626e', figure: 'committed' as const },
             { label: 'Uncommitted',  val: totals.uncommitted, accent: '#5b626e', figure: 'uncommitted' as const },
@@ -139,7 +139,7 @@ export default function TradeClient({ trades, projectId }: Props) {
               <th style={{ textAlign: 'right', width: 110 }}>Budget</th>
               <th style={{ textAlign: 'right', width: 110, background: '#2d5a9a' }}>Val Certified</th>
               <th style={{ textAlign: 'right', width: 110, background: '#2d5a9a' }}>Vars N/A</th>
-              <th style={{ textAlign: 'right', width: 110, background: '#2d5a9a' }}>Final Value</th>
+              <th style={{ textAlign: 'right', width: 110, background: '#2d5a9a' }}>Proj Value</th>
               <th style={{ textAlign: 'right', width: 110, background: '#253f6a' }}>Posted</th>
               <th style={{ textAlign: 'right', width: 110, background: '#253f6a' }}>Accruals</th>
               <th style={{ textAlign: 'right', width: 110, background: '#253f6a' }}>Total CTD</th>

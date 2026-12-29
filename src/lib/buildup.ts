@@ -16,9 +16,10 @@ export type FigureKey = typeof FIGURES[number]
 export interface FigureRef { figure: FigureKey; element?: string; code?: string }
 
 export interface BuildupPart {
-  op: '' | '+' | '-' | '='
+  op: '' | '+' | '-' | '=' | 'x'
   label: string
   value: number
+  text?: string                 // shown in place of the value, for a share
   note?: string
   drill?: FigureRef
 }
@@ -55,7 +56,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
   const page = (path: string, label: string) => ({ label: `Open ${label}`, href: `${base}/${path}${q}` })
 
   const TITLE: Record<FigureKey, string> = {
-    budget: 'Budget', finalValue: 'Final Value', posted: 'Posted cost', accruals: 'Accruals',
+    budget: 'Budget', finalValue: 'Projected Value', posted: 'Posted cost', accruals: 'Accruals',
     ctd: terms.costToDate, committed: terms.committed, forecast: `${terms.forecast} sheet`,
     uncommitted: 'Uncommitted', efc: 'EFC', pl: 'Projected P/L', leftToSpend: 'Left to spend',
     adjustedSum: 'Adjusted Contract Sum', forecastMargin: 'Forecast Margin',
@@ -145,7 +146,8 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
         total: ['Total', value],
       },
     }
-    if (figure === 'pl') out.note = 'Final Value is value certified to date. EFC is cost at completion. The dashboard margin uses the full contract sum.'
+    if (figure === 'finalValue') out.rule = 'Adjusted Contract Sum, shared out by budget'
+    if (figure === 'pl') out.rule = 'Adjusted Contract Sum less EFC, by element'
     return out
   }
 
@@ -159,17 +161,22 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
         source: { label: 'Open Budget', href: `${base}/budget` } }
 
     case 'finalValue':
+    {
+      const byBudget = trades.some(x => x.budget > 0)
+      const base = byBudget ? 'budget' : 'EFC'
+      const whole = t.valueShare ? t.finalValue / t.valueShare : sum(trades, x => x.finalValue)
       return {
         title, scope: element, value: t.finalValue,
-        rule: 'Value certified plus variations not agreed',
-        note: `Entered on the ${terms.cvr}.`,
+        rule: `Adjusted Contract Sum x share of ${base}`,
+        note: 'The contract sum is not held by element. Value certified is not used.',
         parts: [
-          { op: '',  label: 'Value certified', value: t.valueCertified },
-          { op: '+', label: 'Variations not agreed', value: t.varsNotAgreed },
-          ...(t.adjustments ? [{ op: '+' as const, label: 'Adjustments', value: t.adjustments }] : []),
+          { op: '',  label: 'Adjusted Contract Sum', value: whole, drill: { figure: 'adjustedSum' } },
+          { op: 'x', label: `Share of total ${base}`, value: t.valueShare, text: `${(t.valueShare * 100).toFixed(2)}%`,
+            note: byBudget ? `Budget ${Math.round(t.budget).toLocaleString('en-IE')} of ${Math.round(sum(trades, x => Math.max(0, x.budget))).toLocaleString('en-IE')}` : 'No budgets set' },
           { op: '=', label: title, value: t.finalValue },
         ],
       }
+    }
 
     case 'posted': case 'accruals': case 'ctd': {
       const table = await costTable(projectId, where, [element])
@@ -278,10 +285,9 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     case 'pl':
       return {
         title, scope: element, value: t.projectedPL,
-        rule: 'Final Value less EFC',
-        note: 'Final Value is value certified to date. EFC is cost at completion.',
+        rule: 'Projected Value less EFC',
         parts: [
-          { op: '',  label: 'Final Value', value: t.finalValue, drill: { figure: 'finalValue', element } },
+          { op: '',  label: 'Projected Value', value: t.finalValue, drill: { figure: 'finalValue', element } },
           { op: '-', label: 'EFC', value: t.efc, drill: { figure: 'efc', element } },
           { op: '=', label: title, value: t.projectedPL },
         ],

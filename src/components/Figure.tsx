@@ -70,7 +70,7 @@ function Pane({ state, canBack, onBack, onDrill, onClose }: {
 }) {
   const d = state.data
   // Show cents only where a figure in the pane has them
-  const nums = d ? [d.value, ...(d.parts ?? []).map(p => p.value),
+  const nums = d ? [d.value, ...(d.parts ?? []).filter(p => !p.text).map(p => p.value),
     ...(d.table?.rows ?? []).flatMap(r => r.cells.filter((c): c is number => typeof c === 'number'))] : []
   const dp = nums.some(v => Math.abs(v - Math.round(v)) > 0.004) ? 2 : 0
   const money = (v: number) => v === 0 ? '0' : fmt(v, dp)
@@ -126,7 +126,7 @@ function Pane({ state, canBack, onBack, onDrill, onClose }: {
                       <td className="py-1.5 text-right tabular-nums">
                         {p.drill
                           ? <button type="button" className="fig" title="Show build-up" onClick={() => onDrill(p.drill!)}>{money(p.value)}</button>
-                          : money(p.value)}
+                          : p.text ?? money(p.value)}
                       </td>
                     </tr>
                   ))}

@@ -185,15 +185,27 @@ test('every build-up matches the figure on screen, to the cent', async () => {
         near(b.value, t[field], `${figure} ${t.trade}`)
         // A sum must end on the figure, and so must the lines where they are the figure
         if (b.parts) near(b.parts.at(-1).value, b.value, `${figure} ${t.trade} parts`)
-        if (b.parts && figure !== 'uncommitted') near(b.parts.reduce((s, p) => p.op === '=' ? s : p.op === '-' ? s - p.value : s + p.value, 0), b.value, `${figure} ${t.trade} sum`)
+        if (b.parts && figure !== 'uncommitted') near(b.parts.reduce((s, p) => p.op === '=' ? s : p.op === '-' ? s - p.value : p.op === 'x' ? s * p.value : s + p.value, 0), b.value, `${figure} ${t.trade} sum`)
         if (figure === 'ctd' || figure === 'committed') near(last(b.table), b.value, `${figure} ${t.trade} lines`)
         if (figure === 'posted') near(b.table.total[2], b.value, `posted ${t.trade} lines`)
         if (figure === 'uncommitted' && b.table) near(last(b.table), b.value, `prelims ${t.trade} lines`)
       }
     }
     near((await get('figure=adjustedSum')).value, kpis.adjustedSum, 'adjusted sum')
+    // Projected P/L is contract sum less EFC, so the elements add up to the dashboard margin
+    near(sum(trades, t => t.finalValue), kpis.adjustedSum, 'projected value total')
+    near(sum(trades, t => t.projectedPL), kpis.forecastMargin, 'projected P/L total')
     near((await get('figure=forecastMargin')).value, kpis.forecastMargin, 'forecast margin')
   }
+  // Hand worked: 200,000 contract sum shared 100,000 : 50,000 by budget, less EFC of 100,000 and 60,000
+  const by = Object.fromEntries((await dash(hand)).trades.map(t => [t.trade, t]))
+  near(by.Frame.finalValue, 200000 * 2 / 3, 'Frame value'); near(by.Frame.projectedPL, 200000 * 2 / 3 - 100000, 'Frame P/L')
+  near(by.Roof.projectedPL, 200000 / 3 - 60000, 'Roof P/L')
+  // Value certified to date moves neither
+  const frameId = (await owner.get(`/api/projects/${hand}/trades`)).json.find(t => t.name === 'Frame').id
+  await owner.patch(`/api/projects/${hand}/trades`, { tradeId: frameId, valueCertified: 77777 })
+  near((await dash(hand)).trades.find(t => t.trade === 'Frame').projectedPL, by.Frame.projectedPL, 'P/L after certifying')
+  await owner.patch(`/api/projects/${hand}/trades`, { tradeId: frameId, valueCertified: 0 })
   const f1 = await owner.get(`/api/projects/${hand}/buildup?figure=committed&code=F1`)
   assert.equal(f1.json.value, 30000)
   assert.equal((await owner.get(`/api/projects/${hand}/buildup?figure=nonsense`)).status, 400)
