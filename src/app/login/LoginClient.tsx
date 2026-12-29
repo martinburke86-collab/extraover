@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { VERSION } from '@/lib/version'
 
 export default function LoginClient() {
   const [email,   setEmail]   = useState('')
@@ -72,7 +73,7 @@ export default function LoginClient() {
           </form>
         </div>
         <p style={{ textAlign: 'center', fontSize: 11, color: '#8b93a1', marginTop: 16 }}>
-          ExtraOver v28 · Access controlled
+          ExtraOver {VERSION} · Access controlled
         </p>
       </div>
     </div>

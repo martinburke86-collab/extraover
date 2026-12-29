@@ -59,3 +59,7 @@ cost estimate on the register is a note and is not added to EFC.
 - The demo project carries no expected recovery, so its figures are unchanged.
 - Value, Budget and Settings pages still show the adjusted sum from the
   Settings field, not the register. Deferred to a later release.
+
+## Login page version
+The login page still read v28. It now shows the same label as the sidebar,
+from one place, so it cannot fall behind again.

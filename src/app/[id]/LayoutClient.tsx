@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import { VERSION } from '@/lib/version'
 import { usePathname, useRouter } from 'next/navigation'
 import { useState, useEffect, useRef } from 'react'
 import { clx } from '@/lib/utils'
@@ -264,7 +265,7 @@ function SidebarContents({
         </div>
 
         <div className="text-[10px] text-slate-400 text-center pb-0.5 select-none">
-          ExtraOver v62
+          ExtraOver {VERSION}
         </div>
       </div>
     </div>

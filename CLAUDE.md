@@ -51,7 +51,7 @@ and value, so treat every change as a production change.
   new figures to `getBuildup`, never work a sum out in the pane
 - Element budgets are written by the `elements` route (Budget page) only. The
   `trades` route ignores a budget and changes only the fields it is sent
-- `src/app/[id]/LayoutClient.tsx` sidebar, including the version label
+- `src/app/[id]/LayoutClient.tsx` sidebar. The version label is `src/lib/version.ts`
 
 ## Non-negotiable rules
 ### 1. Committed means REMAINING commitment
@@ -131,8 +131,8 @@ for them, and add a health check when two sources can drift.
 
 ### 5. Release discipline
 Every release that goes to main:
-- Bumps the sidebar label in `src/app/[id]/LayoutClient.tsx` (currently
-  `ExtraOver v62`) to the next number.
+- Bumps `VERSION` in `src/lib/version.ts` (currently `v62`) to the next
+  number. The sidebar and the login page both read it.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
 
