@@ -8,7 +8,7 @@ export default async function ForecastPage(props: { params: Promise<{ id: string
   const params = await props.params
   await requireProjectRole(params.id, 'editor')
   await initDB()
-  const [linesResult, codesResult, varsResult] = await Promise.all([
+  const [linesResult, codesResult, varsResult, tradesResult] = await Promise.all([
     db.execute({
       sql: `SELECT f.*, cc.code as cc_code, cc.description as cc_desc, cc.trade, cc.category, v.ref as variation_ref
             FROM forecast_lines f
@@ -25,12 +25,17 @@ export default async function ForecastPage(props: { params: Promise<{ id: string
       sql: `SELECT id, ref, description FROM variations WHERE project_id=? ORDER BY ref`,
       args: [params.id],
     }),
+    db.execute({
+      sql: `SELECT name FROM trades WHERE project_id=? ORDER BY sort_order`,
+      args: [params.id],
+    }),
   ])
   return (
     <ForecastClient
       lines={linesResult.rows as any[]}
       costCodes={codesResult.rows as any[]}
       variations={varsResult.rows as any[]}
+      elements={(tradesResult.rows as any[]).map(r => String(r.name))}
       projectId={params.id}
     />
   )

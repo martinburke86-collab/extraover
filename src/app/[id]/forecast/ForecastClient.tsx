@@ -19,12 +19,11 @@ type FLine = {
 type CostCode = { code: string; description: string; trade: string; category: string }
 type VO = { id: string; ref: string; description: string }
 
-interface Props { lines: FLine[]; costCodes: CostCode[]; variations: VO[]; projectId: string }
+interface Props { lines: FLine[]; costCodes: CostCode[]; variations: VO[]; elements: string[]; projectId: string }
 
 const STATUSES = ['Estimate','Quote','Final','Variation - Recoverable','Variation - Non Recoverable','Contingency']
-const TRADES   = ['All elements','Preliminaries','Design','Civil Works','Electrical Works','Mechanical Works','Commissioning','Other / Contingency']
 
-export default function ForecastClient({ lines, costCodes, variations, projectId }: Props) {
+export default function ForecastClient({ lines, costCodes, variations, elements, projectId }: Props) {
   const terms = useTerms()
   const router = useRouter()
   const [, startTransition] = useTransition()
@@ -49,6 +48,10 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
     })
     return m
   }, [lines])
+
+  // The project's elements, plus any a line still carries that was since renamed
+  const elementOptions = useMemo(
+    () => Array.from(new Set([...elements, ...lines.map(l => l.trade).filter(Boolean)])), [elements, lines])
 
   // EFC by trade
   const efcByTrade = useMemo(() => {
@@ -319,7 +322,8 @@ export default function ForecastClient({ lines, costCodes, variations, projectId
           className="border rounded px-3 py-1.5 text-sm w-72 focus:outline-none focus:ring-1 focus:ring-[#5b626e]" />
         <select value={tradeFilter} onChange={e => setTradeFilter(e.target.value)}
           className="border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-[#5b626e]">
-          {TRADES.map(t => <option key={t}>{t}</option>)}
+          <option>All elements</option>
+          {elementOptions.map(t => <option key={t}>{t}</option>)}
         </select>
         <select value={statusFilter} onChange={e => setStatus(e.target.value)}
           className="border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-[#5b626e]">

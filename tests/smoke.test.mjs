@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { createClient } from '@libsql/client'
 import { start, ROOT } from './server.mjs'
 
 const APP = path.join(ROOT, 'src', 'app')
@@ -150,6 +151,93 @@ test('cost codes: page payload saves, duplicate and in-use refused', async () =>
   assert.equal((await owner.del(`${url}/${added.json.id}`)).status, 200)
 })
 
+const codesOf = async id => (await owner.get(`/api/projects/${id}/cost-codes`)).json
+const importCsv = (id, type, csv) => owner.upload(`/api/projects/${id}/import`, { type, file: new Blob([csv], { type: 'text/csv' }) })
+
+test('cost code category: one cell saves alone, unknown refused', async () => {
+  const url = `/api/projects/${hand}/cost-codes`
+  const { json: { id } } = await owner.post(url, { code: 'C1', description: 'Cat', trade: 'Roof', category: 'Plant', notes: 'keep me' })
+  const row = async () => (await codesOf(hand)).find(c => c.id === id)
+  assert.equal((await row()).category, 'Plant')
+  assert.equal((await owner.patch(`${url}/${id}`, { category: 'Labour' })).status, 200)
+  const r = await row()
+  assert.deepEqual([r.code, r.description, r.trade, r.category, r.notes], ['C1', 'Cat', 'Roof', 'Labour', 'keep me'])
+  assert.equal((await owner.patch(`${url}/${id}`, { category: 'Nonsense' })).status, 400)
+  assert.equal((await owner.patch(`${url}/${id}`, { category: '' })).status, 200)
+  assert.equal((await row()).category, '')
+  assert.equal((await owner.del(`${url}/${id}`)).status, 200)
+})
+
+test('cost code import reads category and keeps what a blank cell holds', async () => {
+  const first = await importCsv(hand, 'cost-codes', 'Code,Description,Element,Category,Notes\nI1,One,Roof,material,n1\nI2,Two,Roof,Labour,n2\n')
+  assert.equal(first.json.inserted, 2, JSON.stringify(first.json))
+  const again = await importCsv(hand, 'cost-codes', 'Code,Description,Category\nI1,One new,\nI2,Two new,Wrong\n')
+  assert.equal(again.json.errors.length, 1); assert.match(again.json.errors[0], /Row 3.*Wrong/)
+  const by = Object.fromEntries((await codesOf(hand)).map(c => [c.code, c]))
+  assert.deepEqual([by.I1.description, by.I1.trade, by.I1.category, by.I1.notes], ['One new', 'Roof', 'Materials', 'n1'])
+  assert.deepEqual([by.I2.description, by.I2.category], ['Two new', 'Labour'])
+})
+
+test('line imports: committed and forecast from a spreadsheet', async () => {
+  const p = (await owner.post('/api/projects', { name: 'Imports', code: 'IM', contractSum: 1000, selectedElements: ['Roof'], budgets: { Roof: 1000 } })).json.id
+  await owner.post(`/api/projects/${p}/cost-codes`, { code: 'R1', description: 'Roof', trade: 'Roof' })
+  const c = await importCsv(p, 'committed', 'Code,Supplier,Qty,Unit Rate\nR1,Acme,10,12.5\nZZ,Nobody,1,1\n')
+  assert.deepEqual([c.json.inserted, c.json.skipped], [1, 1])
+  assert.equal((await importCsv(p, 'forecast', 'Code,Factor,Qty,Rate\nR1,2,10,3\n')).json.inserted, 1)
+  const t = (await dash(p)).trades.find(x => x.trade === 'Roof')
+  assert.equal(t.committed, 125); assert.equal(t.efc, 1000)
+})
+
+test('lines on a deleted code: found, block the lock, move back to the euro', async () => {
+  const p = (await owner.post('/api/projects', { name: 'Orphans', code: 'OR', contractSum: 500000, selectedElements: ['Roof'], budgets: { Roof: 10000 } })).json.id
+  const url = `/api/projects/${p}`
+  for (const code of ['OLD', 'NEW']) await owner.post(`${url}/cost-codes`, { code, description: code, trade: 'Roof' })
+  await owner.post(`${url}/cost-to-date`, { code: 'OLD', postedCost: 40000, accruals: 2000 })
+  await owner.post(`${url}/committed`, { code: 'OLD', supplier: 'Acme', total: 30000 })
+  await owner.post(`${url}/forecast`, { code: 'OLD', supplier: 'Acme', rate: 5000 })
+  await owner.post(`${url}/committed`, { code: 'NEW', supplier: 'Good', total: 1000 })
+  const full = (await dash(p)).kpis
+  assert.equal(full.efc, 73000)
+
+  // Delete the code behind the app's back, as an older version could
+  const raw = createClient({ url: `file:${app.dbFile}` })
+  await raw.executeMultiple(`PRAGMA foreign_keys=OFF; DELETE FROM cost_codes WHERE project_id='${p}' AND code='OLD';`)
+  raw.close()
+
+  const lost = (await owner.get(`${url}/orphan-lines`)).json
+  assert.deepEqual(lost.map(l => [l.sheet, l.amount]), [['cost-to-date', 42000], ['committed', 30000], ['forecast', 5000]])
+  assert.ok((await dash(p)).healthIssues.some(i => i.id === 'lines-without-code'))
+  assert.equal((await owner.post(`${url}/periods`, { newLabel: 'N', newDate: '2030-01-31' })).status, 409)
+  // The portfolio runs the same checks as the dashboard
+  assert.match((await owner.get('/portfolio')).text, /Lines with no valid cost code/)
+  assert.match((await owner.get(`/${p}/checks`)).text, /Move to code/)
+
+  const good = (await owner.get(`${url}/committed`)).json; const goodLine = (good.lines ?? good).find(l => l.supplier === 'Good')
+  assert.equal((await owner.post(`${url}/orphan-lines`, { code: 'NOPE', lines: lost })).status, 400)
+  assert.equal((await owner.post(`${url}/orphan-lines`, { code: 'NEW', lines: [{ sheet: 'committed', id: goodLine.id }] })).status, 409)
+  assert.equal((await owner.post(`/api/projects/${hand}/orphan-lines`, { code: 'R1', lines: lost })).status, 409)
+
+  assert.equal((await owner.post(`${url}/orphan-lines`, { code: 'NEW', lines: lost.slice(0, 1) })).json.moved, 1)
+  assert.equal((await owner.get(`${url}/orphan-lines`)).json.length, 2)
+  assert.equal((await owner.post(`${url}/orphan-lines`, { code: 'NEW', lines: lost })).json.moved, 2)
+  assert.deepEqual((await owner.get(`${url}/orphan-lines`)).json, [])
+  assert.equal((await dash(p)).kpis.efc, full.efc)
+  assert.match((await owner.get(`/${p}/audit`)).text, /Deleted code/)
+})
+
+test('portfolio and dashboard count the same issues', async () => {
+  const text = (await owner.get('/portfolio')).text.replaceAll('\\"', '"')
+  for (const id of [hand, demo]) {
+    const count = text.slice(text.lastIndexOf(`"id":"${id}"`)).match(/"issueCount":(\d+)/)
+    assert.equal(Number(count?.[1]), (await dash(id)).healthIssues.length)
+  }
+})
+
+test('forecast filter lists the project elements', async () => {
+  const html = (await owner.get(`/${hand}/forecast`)).text
+  assert.match(html, /<option[^>]*>Frame<\/option>/); assert.doesNotMatch(html, /Mechanical Works/)
+})
+
 test('period lock: errors block, override locks and is audited', async () => {
   const e = (await owner.post('/api/projects', { name: 'No sum', code: 'NS', contractSum: 0 })).json.id
   const url = `/api/projects/${e}/periods`
@@ -199,4 +287,4 @@ test('login page loads for a signed-out visitor', async () => {
   assert.equal(r.status, 200); assert.match(r.text, /type="password"/)
 })
 
-test('the server logged no errors', () => { assert.doesNotMatch(app.log(), /⨯|TypeError|Unhandled/) })
+test('the server logged no errors', () => { assert.doesNotMatch(app.log(), /⨯|TypeError|Unhandled|Migration failed/) })

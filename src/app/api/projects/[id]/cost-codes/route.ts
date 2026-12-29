@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { matchCategory } from '@/lib/utils'
 
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params
@@ -23,6 +24,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   if (!body.code || !body.description) {
     return NextResponse.json({ error: 'Enter a code and description' }, { status: 400 })
   }
+  const category = matchCategory(body.category)
+  if (category === null) return NextResponse.json({ error: 'Pick a category from the list' }, { status: 400 })
   const dupR = await db.execute({
     sql: `SELECT 1 FROM cost_codes WHERE project_id=? AND code=?`, args: [params.id, body.code],
   })
@@ -30,7 +33,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   const id = cuid()
   await db.execute({
     sql: `INSERT INTO cost_codes (id, project_id, code, description, trade, category, notes) VALUES (?,?,?,?,?,?,?)`,
-    args: [id, params.id, body.code, body.description, body.trade ?? '', body.category ?? '', body.notes ?? null],
+    args: [id, params.id, body.code, body.description, body.trade ?? '', category, body.notes ?? null],
   })
   return NextResponse.json({ id })
 }

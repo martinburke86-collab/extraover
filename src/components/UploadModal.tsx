@@ -23,7 +23,7 @@ const TEMPLATES: Record<ImportType, { cols: string[]; notes: string[] }> = {
       'Code must be unique per project (e.g. PRE-010)',
       'Element must match an existing element name exactly',
       'Category must be one of: Labour, Plant, Materials, Subcontractor, Indirect',
-      'Existing codes are updated',
+      'Existing codes are updated. Blank cells keep the current value',
     ],
   },
   committed: {

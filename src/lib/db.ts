@@ -308,6 +308,8 @@ export function cuid(): string {
 }
 
 // Run lightweight column migrations on every cold start
+const loggedMigrations = new Set<string>()
+
 export async function runMigrations() {
   const cols = [
     `ALTER TABLE subcontractors ADD COLUMN order_value REAL`,
@@ -358,7 +360,13 @@ export async function runMigrations() {
     )`,
   ]
   for (const sql of cols) {
-    try { await db.execute(sql) } catch {}
+    try { await db.execute(sql) } catch (err: any) {
+      // "duplicate column" means it has already run. Anything else is a real
+      // fault: log it once, and carry on so the app stays up
+      if (/duplicate column/i.test(String(err?.message)) || loggedMigrations.has(sql)) continue
+      loggedMigrations.add(sql)
+      console.error(`Migration failed: ${sql.trim().split('\n')[0]}`, err?.message ?? err)
+    }
   }
 }
 

@@ -28,6 +28,9 @@ and value, so treat every change as a production change.
 - `src/lib/healthCheck.ts` reconciliation checks (dashboard, pre-lock gate)
 - `src/lib/projectHealth.ts` `getProjectHealth()` gathers the facts and runs those
   checks. The dashboard and the lock route both use it, never assemble them again
+- `src/lib/orphanLines.ts` lines whose cost code was deleted. Checks lists them
+  and `api/.../orphan-lines` moves them to a valid code
+- `CATEGORIES` / `matchCategory` in `src/lib/utils.ts` are the only category list
 - `src/lib/audit.ts` `writeAudit` / `auditChanges` / `auditMoney`
 - `src/lib/projects.ts` `createProject()` used by the wizard and the demo;
   `demoProject.ts` builds the worked demo (button and `npx tsx src/lib/seed.ts`).

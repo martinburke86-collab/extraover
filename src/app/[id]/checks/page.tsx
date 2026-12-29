@@ -4,6 +4,8 @@ import { PageHeader } from '@/components/ui'
 import { CheckCircle, XCircle, AlertCircle, ExternalLink } from 'lucide-react'
 import { clx } from '@/lib/utils'
 import Link from 'next/link'
+import { getOrphanLines, ORPHAN_SHEETS } from '@/lib/orphanLines'
+import OrphanLines from './OrphanLines'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,6 +44,12 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
     n(`SELECT COUNT(*) FROM committed_lines WHERE project_id=?`, [pid]),
   ])
 
+  const orphans = await getOrphanLines(pid)
+  const codes = orphans.length
+    ? (await db.execute({ sql: `SELECT code, description FROM cost_codes WHERE project_id=? ORDER BY code`, args: [pid] })).rows
+        .map((r: any) => ({ code: String(r.code), description: String(r.description) }))
+    : []
+
   type Sev = 'error' | 'warn' | 'ok' | 'info'
   function sev(issues: number, isError = true): Sev {
     return issues === 0 ? 'ok' : isError ? 'error' : 'warn'
@@ -50,11 +58,11 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
   interface Check { label: string; count: number; severity: Sev; desc: string; action: string; link?: string }
 
   const checks: Check[] = [
-    { label: 'Unrecognised codes in Cost to Date', count: ctdMissing,        severity: sev(ctdMissing),        desc: 'Lines whose cost code was deleted. Their cost is in no total.', action: 'Re-enter these lines on a valid code.', link: 'cost-to-date' },
-    { label: 'Unrecognised codes in Committed',    count: commMissing,       severity: sev(commMissing),       desc: 'Lines whose cost code was deleted. Their value is in no total.',  action: 'Re-enter these lines on a valid code.', link: 'committed' },
-    { label: 'Unrecognised codes in Forecast',     count: fcstMissing,       severity: sev(fcstMissing),       desc: 'Lines whose cost code was deleted. Their value is in no total.',    action: 'Re-enter these lines on a valid code.', link: 'forecast' },
-    { label: 'Costs in CTD with no code',          count: ctdNoCode,         severity: sev(ctdNoCode),         desc: 'CTD lines with cost but no valid code. They roll up to no element.', action: 'Re-enter these lines on a valid code.', link: 'cost-to-date' },
-    { label: 'Committed values with no code',      count: commNoCode,        severity: sev(commNoCode),        desc: 'Committed lines with a value but no valid code.',                      action: 'Re-enter these lines on a valid code.', link: 'committed' },
+    { label: 'Unrecognised codes in Cost to Date', count: ctdMissing,        severity: sev(ctdMissing),        desc: 'Lines whose cost code was deleted. Their cost is in no total.', action: 'Move these lines to a valid code above.' },
+    { label: 'Unrecognised codes in Committed',    count: commMissing,       severity: sev(commMissing),       desc: 'Lines whose cost code was deleted. Their value is in no total.',  action: 'Move these lines to a valid code above.' },
+    { label: 'Unrecognised codes in Forecast',     count: fcstMissing,       severity: sev(fcstMissing),       desc: 'Lines whose cost code was deleted. Their value is in no total.',    action: 'Move these lines to a valid code above.' },
+    { label: 'Costs in CTD with no code',          count: ctdNoCode,         severity: sev(ctdNoCode),         desc: 'CTD lines with cost but no valid code. They roll up to no element.', action: 'Move these lines to a valid code above.' },
+    { label: 'Committed values with no code',      count: commNoCode,        severity: sev(commNoCode),        desc: 'Committed lines with a value but no valid code.',                      action: 'Move these lines to a valid code above.' },
     { label: 'Cost codes missing an element',     count: codesMissingTrade, severity: sev(codesMissingTrade, false), desc: 'Codes with no element are left out of every element total.', action: 'On Cost Codes, give every code an element.', link: 'cost-codes' },
     { label: 'Cost codes missing Category',        count: codesMissingCat,   severity: sev(codesMissingCat, false),  desc: 'Codes with no Category (Labour/Plant/Materials/Subcontractor/Indirect).', action: 'On Cost Codes, give every code a category.', link: 'cost-codes' },
     { label: 'Active elements without value certified', count: tradesNoCert,   severity: sev(tradesNoCert, false),  desc: 'Elements with posted cost but no value certified. Likely underclaiming.', action: 'On the CVR Table, enter value certified for each active element.', link: 'trade' },
@@ -105,6 +113,10 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
 
       <div className="flex-1 overflow-auto px-6 py-5">
         <div className="max-w-3xl">
+          {orphans.length > 0 && (
+            <OrphanLines projectId={pid} lines={orphans} codes={codes}
+              sheetNames={{ 'cost-to-date': ORPHAN_SHEETS['cost-to-date'].name, committed: ORPHAN_SHEETS.committed.name, forecast: ORPHAN_SHEETS.forecast.name }} />
+          )}
           {(['error','warn','ok','info'] as Sev[]).map(sev => {
             const group = checks.filter(c => c.severity === sev)
             if (!group.length) return null

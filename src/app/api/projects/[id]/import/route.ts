@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import * as XLSX from 'xlsx'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { matchCategory } from '@/lib/utils'
 
 type ImportType = 'cost-codes' | 'committed' | 'forecast' | 'prelims'
 
@@ -56,18 +57,21 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
       const desc = String(r.description ?? r.desc ?? '').trim()
       const trade= String(r.trade ?? r.trade_element ?? r.element ?? '').trim()
       const notes= String(r.notes ?? r.note ?? '').trim()
+      const category = matchCategory(r.category)
 
       if (!code || !desc) { skipped++; continue }
+      if (category === null) errors.push(`Row ${i + 2}: Category "${r.category}" not recognised, left as it was`)
 
       try {
+        // A blank or missing column keeps what the code already has
         await db.execute({
           sql:  `INSERT INTO cost_codes (id, project_id, code, description, trade, category, notes) VALUES (?,?,?,?,?,?,?)
                  ON CONFLICT(project_id, code) DO UPDATE SET
                    description=excluded.description,
-                   trade=excluded.trade,
-                   category=excluded.category,
-                   notes=excluded.notes`,
-          args: [cuid(), pid, code, desc, trade, '', notes || null],
+                   trade=COALESCE(NULLIF(excluded.trade, ''), trade),
+                   category=COALESCE(NULLIF(excluded.category, ''), category),
+                   notes=COALESCE(excluded.notes, notes)`,
+          args: [cuid(), pid, code, desc, trade, category ?? '', notes || null],
         })
         inserted++
       } catch (e: any) {
