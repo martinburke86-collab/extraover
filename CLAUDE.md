@@ -19,7 +19,9 @@ and value, so treat every change as a production change.
   (`.github/workflows/test.yml`).
 - `npm test` smoke tests every page and API route on a throwaway database
   (`tests/`). New pages and routes are picked up on their own. Vercel previews
-  use the live database, so test locally, never on a preview.
+  use their own Turso database (`extraover-preview`, the Preview-only
+  `TURSO_*` settings in Vercel), never the live one. Keep it that way: the
+  live `TURSO_*` settings must not be ticked for Preview.
 
 ## Layout
 - `src/app/[id]/<page>/page.tsx` server page + `<Page>Client.tsx` client grid
