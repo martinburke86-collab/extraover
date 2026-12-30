@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { fmt, pct, clx, marginRag, marginRagSub } from '@/lib/utils'
 import type { DashboardKPIs, TradeSummary } from '@/lib/calculations'
 import type { HealthIssue } from '@/lib/healthCheck'
@@ -71,8 +72,8 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
   const efcTrend   = firstSnap ? kpis.efc - firstSnap.efc : 0
   const efcDirUp   = efcTrend > 0 // EFC going up = bad
 
-  function DataRow({ label, curr, prev, bold, accent, pctFmt, figure, local }: {
-    label: string; curr: number; prev?: number; bold?: boolean
+  function DataRow({ label, curr, prev, bold, accent, pctFmt, figure, local, lowerIsBetter }: {
+    label: string; curr: number; prev?: number; bold?: boolean; lowerIsBetter?: boolean
     accent?: 'profit' | 'loss' | 'highlight'; pctFmt?: boolean
     figure?: FigureKey; local?: () => Buildup
   }) {
@@ -93,13 +94,27 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
           {prev !== undefined ? f(prev) : '–'}
         </td>
         <td className="py-2 text-right text-[10px] hidden sm:table-cell">
-          {mv !== null && mv !== 0 ? <MovCell value={mv} formatted={f(Math.abs(mv))} /> : <span className="text-outline-variant">–</span>}
+          {mv !== null && mv !== 0 ? <MovCell value={mv} formatted={f(Math.abs(mv))} lowerIsBetter={lowerIsBetter} /> : <span className="text-outline-variant">–</span>}
         </td>
       </tr>
     )
   }
 
   const WHOLE = 'Whole project'
+  const subReconOf = () => sumOf('Sub Recon', WHOLE, [
+    ...trades.filter(t => t.subRecon).map((t, i) => [i ? '+' : '', t.trade, t.subRecon] as any),
+    ['=', 'Sub Recon', kpis.subReconTotal],
+  ], { rule: 'Sub recon on Cost to Date, by element' })
+  // Claimed vs certified bar, as shares of the adjusted sum. Pending takes
+  // whatever room certified leaves, so a large uncertified claim shows at size.
+  const certShare    = adjustedSum > 0 ? Math.min(100, Math.max(0, (kpis.cumulCertified / adjustedSum) * 100)) : 0
+  const pendingShare = adjustedSum > 0
+    ? Math.min(100 - certShare, Math.max(0, ((kpis.totalClaimed - kpis.cumulCertified) / adjustedSum) * 100)) : 0
+  // Element Performance: biggest variance first, so the worst overrun is never off the list
+  const SHOWN = 4
+  const withVar = trades.filter(t => t.efc > 0).map(t => ({ ...t, variance: t.budget - t.efc }))
+  const gains    = withVar.filter(t => t.variance > 0).sort((a, b) => b.variance - a.variance)
+  const overruns = withVar.filter(t => t.variance < 0).sort((a, b) => a.variance - b.variance)
   const financialPctOf = () => sumOf('Financial % Complete', WHOLE, [
     ['',  'Actuals incl. Accruals', kpis.actualsTotal, { drill: { figure: 'actuals' } }],
     ['/', 'EFC', kpis.efc, { drill: { figure: 'efc' } }],
@@ -450,7 +465,7 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                     <DataRow label="Expected, Not Yet Approved" curr={unapproved} figure="expectedUnapproved" />
                     <DataRow label="Projected Contract Sum" curr={projectedSum}      bold accent="highlight" figure="projectedSum" />
                     <SubHdr label="Forecast" />
-                    <DataRow label="Estimated Final Cost"  curr={kpis.efc}           prev={kpis.prevEfc} figure="efc" />
+                    <DataRow label="Estimated Final Cost"  curr={kpis.efc}           prev={kpis.prevEfc} figure="efc" lowerIsBetter />
                     <DataRow label="Forecast Margin (€)"   curr={forecastMargin}     prev={kpis.prevForecastMargin} bold accent={forecastMargin >= 0 ? 'profit' : 'loss'} figure="forecastMargin" />
                     <DataRow label="Forecast Margin (%)"   curr={fmPct}              pctFmt local={marginPctOf} />
                     <SubHdr label="vs Budget" />
@@ -476,9 +491,9 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                 </div>
                 <div className="w-full bg-surface-container h-2 overflow-hidden flex rounded-full">
                   <div className="bg-tertiary h-full"
-                    style={{ width: `${Math.min(100, adjustedSum ? (kpis.cumulCertified / adjustedSum) * 100 : 0)}%` }} />
+                    style={{ width: `${certShare}%` }} />
                   <div className="bg-primary h-full opacity-40"
-                    style={{ width: `${Math.min(20, adjustedSum ? ((kpis.totalClaimed - kpis.cumulCertified) / adjustedSum) * 100 : 0)}%` }} />
+                    style={{ width: `${pendingShare}%` }} />
                 </div>
                 <div className="mt-1.5 flex gap-4 text-[9px] uppercase font-bold text-on-surface-variant">
                   <div className="flex items-center gap-1.5"><span className="w-2 h-2 bg-tertiary inline-block rounded-full" />Certified</div>
@@ -519,9 +534,12 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                     <SubHdr label="Cost Analysis" />
                     <DataRow label="Posted Costs"           curr={kpis.postedCostTotal} figure="posted" />
                     <DataRow label="Accruals"               curr={kpis.accrualsTotal} figure="accruals" />
+                    {kpis.subReconTotal !== 0 && (
+                      <DataRow label="Sub Recon"            curr={kpis.subReconTotal} local={subReconOf} />
+                    )}
                     <DataRow label="Actuals incl. Accruals" curr={kpis.actualsTotal}    bold figure="actuals" />
                     <DataRow label="Financial % Complete"   curr={kpis.financialPct}    pctFmt local={financialPctOf} />
-                    <DataRow label="Over / (Under) Claim"   curr={overUnder} prev={kpis.prevOverUnder} bold accent={overUnder > 0 ? 'loss' : 'profit'} figure="overUnder" />
+                    <DataRow label="Over / (Under) Claim"   curr={overUnder} prev={kpis.prevOverUnder} bold accent={overUnder > 0 ? 'loss' : 'profit'} figure="overUnder" lowerIsBetter />
                   </tbody>
                 </table>
               </div>
@@ -537,28 +555,38 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                   <div>
                     <h4 className="text-[9px] font-black text-tertiary uppercase tracking-widest mb-2">Profit positions</h4>
                     <div className="space-y-1.5">
-                      {trades.filter(t => t.efc > 0 && t.budget - t.efc > 0).slice(0, 4).map(t => (
+                      {gains.slice(0, SHOWN).map(t => (
                         <div key={t.trade} className="flex items-center justify-between p-2 rounded-sm" style={{ background: '#F0FCE0' }}>
                           <span className="text-[11px] font-bold uppercase truncate mr-2">{t.trade}</span>
                           <span className="text-[11px] font-black tabular-nums text-tertiary flex-shrink-0"><Figure figure="budgetVariance" element={t.trade}>+{fmt(t.budget - t.efc)}</Figure></span>
                         </div>
                       ))}
-                      {trades.filter(t => t.efc > 0 && t.budget - t.efc > 0).length === 0 && (
+                      {gains.length === 0 && (
                         <p className="text-[10px] text-on-surface-variant text-center py-2">No profit positions</p>
+                      )}
+                      {gains.length > SHOWN && (
+                        <Link href={`/${projectId}/trade`} className="block text-[10px] text-primary text-center pt-1 hover:underline">
+                          {gains.length - SHOWN} more, {fmt(gains.slice(SHOWN).reduce((s, t) => s + t.variance, 0))}
+                        </Link>
                       )}
                     </div>
                   </div>
                   <div>
                     <h4 className="text-[9px] font-black text-error uppercase tracking-widest mb-2">Overrun positions</h4>
                     <div className="space-y-1.5">
-                      {trades.filter(t => t.efc > 0 && t.budget - t.efc < 0).slice(0, 4).map(t => (
+                      {overruns.slice(0, SHOWN).map(t => (
                         <div key={t.trade} className="flex items-center justify-between p-2 rounded-sm" style={{ background: '#fbeae6' }}>
                           <span className="text-[11px] font-bold uppercase truncate mr-2">{t.trade}</span>
                           <span className="text-[11px] font-black tabular-nums text-error flex-shrink-0"><Figure figure="budgetVariance" element={t.trade}>{fmt(t.budget - t.efc)}</Figure></span>
                         </div>
                       ))}
-                      {trades.filter(t => t.efc > 0 && t.budget - t.efc < 0).length === 0 && (
+                      {overruns.length === 0 && (
                         <p className="text-[10px] text-on-surface-variant text-center py-2">No overruns</p>
+                      )}
+                      {overruns.length > SHOWN && (
+                        <Link href={`/${projectId}/trade`} className="block text-[10px] text-primary text-center pt-1 hover:underline">
+                          {overruns.length - SHOWN} more, {fmt(overruns.slice(SHOWN).reduce((s, t) => s + t.variance, 0))}
+                        </Link>
                       )}
                     </div>
                   </div>

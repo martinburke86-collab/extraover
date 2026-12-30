@@ -320,6 +320,20 @@ test('invoicing an order moves cost without changing EFC', async () => {
   assert.equal(kpis.actualsTotal, 90000); assert.equal(kpis.efc, 160000)
 })
 
+test('sub recon counts in the dashboard cost to date, as it does on the CVR Table', async () => {
+  const before = (await dash(hand)).kpis.actualsTotal
+  const made = await owner.post(`/api/projects/${hand}/cost-to-date`, { code: 'R1', subRecon: 500 })
+  assert.equal(made.status, 200)
+  const { kpis, trades } = await dash(hand)
+  assert.equal(kpis.subReconTotal, 500)
+  assert.equal(kpis.actualsTotal, before + 500)
+  assert.equal(sum(trades, t => t.totalCTD), kpis.actualsTotal)
+  assert.equal(kpis.overUnderClaim, kpis.totalClaimed - kpis.actualsTotal)
+  const { id } = made.json
+  assert.equal((await owner.del(`/api/projects/${hand}/cost-to-date`, { lineId: id })).status, 200)
+  assert.equal((await dash(hand)).kpis.actualsTotal, before)
+})
+
 test('the demo agrees with itself and has no health issues', async () => {
   const { kpis, trades, healthIssues } = await dash(demo)
   assert.ok(kpis.efc > 0)

@@ -193,12 +193,14 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     const value = `${base}/value`
     switch (figure) {
       case 'actuals': return {
-        title, scope: whole, value: k.actualsTotal, rule: 'Posted cost plus accruals',
-        note: k.actualsTotal !== sumTrades(await getTradeSummaries(projectId), t => t.totalCTD)
-          ? 'Sub reconciliation is in Cost to Date but not in this figure.' : undefined,
+        title, scope: whole, value: k.actualsTotal,
+        rule: k.subReconTotal ? 'Posted cost plus accruals plus sub recon' : 'Posted cost plus accruals',
         parts: [
           { op: '',  label: 'Posted cost', value: k.postedCostTotal, drill: { figure: 'posted' } },
           { op: '+', label: 'Accruals', value: k.accrualsTotal, drill: { figure: 'accruals' } },
+          ...(k.subReconTotal
+            ? [{ op: '+' as const, label: 'Sub recon', value: k.subReconTotal, note: 'Typed on Cost to Date' }]
+            : []),
           { op: '=', label: title, value: k.actualsTotal },
         ],
       }

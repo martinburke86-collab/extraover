@@ -64,6 +64,16 @@ input.no-spin[type=number] { -moz-appearance: textfield; }
 }
 .ss-table thead th:first-child { border-radius: 0; }
 
+/* Two header rows (CVR Table): each row has a fixed height, so the second
+   pins under the first when the grid scrolls, not over it. One pixel of
+   overlap, so no row shows through between them */
+.ss-table.ss-two-head thead th { height: 32px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+.ss-table.ss-two-head thead tr:nth-child(2) th { top: 31px; }
+
+/* Frozen first column: the row name stays put when the grid scrolls sideways */
+.ss-table .ss-freeze { position: sticky; left: 0; z-index: 5; box-shadow: 1px 0 0 #e7e9ee; }
+.ss-table thead th.ss-freeze { z-index: 12; }
+
 /* Body cells */
 .ss-table tbody td {
   border: 1px solid #f1f2f5;

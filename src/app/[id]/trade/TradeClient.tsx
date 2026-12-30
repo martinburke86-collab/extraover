@@ -124,17 +124,18 @@ export default function TradeClient({ trades, projectId }: Props) {
       </div>
 
       <div className="flex-1 overflow-auto scrollbar-thin">
-        <table className="ss-table" style={{ minWidth: 1300 }} onKeyDown={gridNav}>
+        <table className="ss-table ss-two-head" style={{ minWidth: 1300 }} onKeyDown={gridNav}>
           <thead>
             <tr>
-              <th colSpan={2} style={{ textAlign: 'left' }}>Element</th>
+              <th className="ss-freeze" style={{ textAlign: 'left' }}>Element</th>
+              <th></th>
               <th colSpan={4} style={{ background: '#2d5a9a', textAlign: 'center' }}>Value</th>
               <th colSpan={3} style={{ background: '#253f6a', textAlign: 'center' }}>Costs to Date</th>
               <th colSpan={3} style={{ background: '#3a6b4a', textAlign: 'center' }}>EFC Build-Up</th>
               <th colSpan={4} style={{ background: '#7a4a15', textAlign: 'center' }}>Profit / Loss</th>
             </tr>
             <tr>
-              <th style={{ textAlign: 'left', width: 150 }}>Name</th>
+              <th className="ss-freeze" style={{ textAlign: 'left', width: 150 }}>Name</th>
               <th style={{ width: 140 }}>Method</th>
               <th style={{ textAlign: 'right', width: 110 }}>Budget</th>
               <th style={{ textAlign: 'right', width: 110, background: '#2d5a9a' }}>Val Certified</th>
@@ -165,7 +166,7 @@ export default function TradeClient({ trades, projectId }: Props) {
               return (
                 <tr key={t.id} data-row={idx}
                   style={isOver ? { background: '#FFF5F5' } : idx % 2 === 1 ? { background: '#fafcff' } : {}}>
-                  <td>
+                  <td className="ss-freeze" style={{ background: isOver ? '#FFF5F5' : idx % 2 === 1 ? '#fafcff' : '#fff' }}>
                     <div className="ss-cell-ro font-semibold" title={t.trade}>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 145 }}>{t.trade}</span>
                     </div>
@@ -217,7 +218,8 @@ export default function TradeClient({ trades, projectId }: Props) {
               )
             })}
             <tr style={{ background: '#fbfbfc', borderTop: '2px solid #1a1d23' }}>
-              <td colSpan={2}><div className="ss-cell-ro font-bold text-[#1a1d23] uppercase tracking-wide text-[10px]">Portfolio Total</div></td>
+              <td className="ss-freeze" style={{ background: '#fbfbfc' }}><div className="ss-cell-ro font-bold text-[#1a1d23] uppercase tracking-wide text-[10px]">Portfolio Total</div></td>
+              <td />
               <td><div className="ss-cell-ro ss-cell-ro-r font-bold"><Figure figure="budget">{fmt(totals.budget)}</Figure></div></td>
               <td colSpan={2} />
               <td><div className="ss-cell-ro ss-cell-ro-r font-bold"><Figure figure="finalValue">{fmt(totals.fv)}</Figure></div></td>

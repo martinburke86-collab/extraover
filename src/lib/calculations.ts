@@ -67,7 +67,7 @@ export interface DashboardKPIs {
   efc: number; forecastMargin: number; forecastMarginPct: number; savingsOverrun: number
   riskValue: number; opportunityValue: number; mostLikelyMargin: number
   totalClaimed: number; cumulCertified: number; revenueReceived: number; totalPaid: number
-  cashPosition: number; postedCostTotal: number; accrualsTotal: number
+  cashPosition: number; postedCostTotal: number; accrualsTotal: number; subReconTotal: number
   actualsTotal: number; financialPct: number; overUnderClaim: number
   prevEfc: number; prevForecastMargin: number; prevTotalClaimed: number
   prevCashPosition: number; prevOverUnder: number
@@ -384,7 +384,9 @@ export async function getDashboardKPIs(projectId: string): Promise<DashboardKPIs
   const savingsOverrun  = forecastMargin - originalMargin
   const postedCostTotal = trades.reduce((s, t) => s + t.postedCost, 0)
   const accrualsTotal   = trades.reduce((s, t) => s + t.accruals, 0)
-  const actualsTotal    = postedCostTotal + accrualsTotal
+  const subReconTotal   = trades.reduce((s, t) => s + t.subRecon, 0)
+  // The same Cost to Date the CVR Table shows: posted, accruals and sub recon (v65)
+  const actualsTotal    = postedCostTotal + accrualsTotal + subReconTotal
   const financialPct    = efc ? actualsTotal / efc : 0
 
   const vpR = await db.execute({
@@ -437,7 +439,7 @@ export async function getDashboardKPIs(projectId: string): Promise<DashboardKPIs
     efc, forecastMargin, forecastMarginPct, savingsOverrun,
     riskValue, opportunityValue, mostLikelyMargin,
     totalClaimed, cumulCertified, revenueReceived, totalPaid, cashPosition,
-    postedCostTotal, accrualsTotal, actualsTotal, financialPct, overUnderClaim,
+    postedCostTotal, accrualsTotal, subReconTotal, actualsTotal, financialPct, overUnderClaim,
     prevEfc:            Number(snap?.efc)             || 0,
     prevForecastMargin: Number(snap?.forecast_margin) || 0,
     prevTotalClaimed:   Number(snap?.total_claimed)   || 0,

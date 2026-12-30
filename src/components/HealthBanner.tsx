@@ -65,7 +65,8 @@ export default function HealthBanner({ issues, projectId }: {
   issues: HealthIssue[]; projectId: string
 }) {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
-  const [collapsed, setCollapsed] = useState(false)
+  // Opens as one line with the counts, so the dashboard figures stay in view
+  const [collapsed, setCollapsed] = useState(true)
 
   function dismiss(id: string) {
     setDismissed(prev => new Set([...Array.from(prev), id]))
