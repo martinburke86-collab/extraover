@@ -78,6 +78,9 @@ function ProjectSwitcher() {
   )
 }
 
+// The project this sidebar belongs to, shown above the navigation
+export type ProjectLabel = { name: string; code: string }
+
 type ExportItem = { label: string; icon: string; busy: boolean; busyLabel: string; onClick: () => void }
 
 // One Export button; its menu opens upwards like the project switcher
@@ -121,9 +124,9 @@ function ExportMenu({ items }: { items: ExportItem[] }) {
 }
 
 function SidebarContents({
-  params, role, userName, terms = DEFAULT_TERMS, onNav,
+  params, role, userName, terms = DEFAULT_TERMS, project, onNav,
 }: {
-  params: { id: string }; role: Role; userName: string; terms?: Terms; onNav?: () => void
+  params: { id: string }; role: Role; userName: string; terms?: Terms; project?: ProjectLabel; onNav?: () => void
 }) {
   const pathname = usePathname()
   const router   = useRouter()
@@ -199,10 +202,20 @@ function SidebarContents({
           All projects
         </a>
       </div>
-      <div className="px-4 mb-5">
+      <div className="px-4 mb-4">
         <img src="/logo.png" alt="ExtraOver" style={{ width: 140, height: 'auto' }} />
         <p className="text-[10px] text-slate-500 font-medium px-0.5 uppercase tracking-wider mt-1">Cost Reporting</p>
       </div>
+      {project?.name && (
+        <div className="mx-4 mb-2 px-2.5 py-2 rounded-lg border border-[#e7e9ee] bg-white" title={project.name}>
+          <div className="text-xs font-semibold text-[#1a1d23] leading-snug break-words">{project.name}</div>
+          {project.code && (
+            <div className="text-[10px] text-[#5b626e] mt-0.5 truncate" style={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+              {project.code}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Nav — filtered by role, grouped by section */}
       <nav className="flex-1 overflow-y-auto">
@@ -273,8 +286,9 @@ function SidebarContents({
 }
 
 export default function LayoutClient({
-  children, params, role, userName, terms = DEFAULT_TERMS,
+  children, params, role, userName, terms = DEFAULT_TERMS, project,
 }: {
+  project?: ProjectLabel
   children: React.ReactNode
   params: { id: string }
   role: Role
@@ -294,7 +308,7 @@ export default function LayoutClient({
     <div className="flex h-screen overflow-hidden bg-background">
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex fixed left-0 top-0 h-screen w-[208px] border-r border-[#e7e9ee] bg-[#fbfbfc] flex-col z-50">
-        <SidebarContents params={params} role={role} userName={userName} terms={terms} />
+        <SidebarContents params={params} role={role} userName={userName} terms={terms} project={project} />
       </aside>
 
       {/* Mobile top bar */}
@@ -319,7 +333,7 @@ export default function LayoutClient({
                 <span className="material-symbols-outlined" style={{ fontSize: 20 }}>close</span>
               </button>
             </div>
-            <SidebarContents params={params} role={role} userName={userName} terms={terms} onNav={() => setDrawerOpen(false)} />
+            <SidebarContents params={params} role={role} userName={userName} terms={terms} project={project} onNav={() => setDrawerOpen(false)} />
           </div>
         </>
       )}

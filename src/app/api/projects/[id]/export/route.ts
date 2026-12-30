@@ -228,6 +228,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
       ['COST ANALYSIS',0,'sub'],
       ['Posted Costs',kpis.postedCostTotal,CURR0],
       ['Accruals',kpis.accrualsTotal,CURR0],
+      ...(kpis.subReconTotal?[['Sub Recon',kpis.subReconTotal,CURR0] as [string,number,string]]:[]),
       ['Actuals incl. Accruals',kpis.actualsTotal,CURR0,true,C.surf],
       ['Financial % Complete',kpis.financialPct,PCT],
       ['Over / (Under) Claim',overUnder,CURR0,true,overUnder>0?C.redLt:C.posGreen],

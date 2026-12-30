@@ -177,11 +177,14 @@ export function Td({ children, right, bold, muted, className }: {
 }
 
 // ── Movement cell (period comparison) ────────────────────────────────────
-export function MovCell({ value, formatted }: { value: number; formatted: string }) {
+// The arrow shows the direction, the colour shows whether it is good news.
+// lowerIsBetter is for costs: EFC going up is red, coming down is green.
+export function MovCell({ value, formatted, lowerIsBetter }: { value: number; formatted: string; lowerIsBetter?: boolean }) {
   if (value === 0) return <span className="text-outline-variant tabular-nums">–</span>
+  const good = lowerIsBetter ? value < 0 : value > 0
   return (
     <span className={clx('tabular-nums font-bold flex items-center gap-0.5 justify-end',
-      value > 0 ? 'text-tertiary' : 'text-error')}>
+      good ? 'text-tertiary' : 'text-error')}>
       <span className="material-symbols-outlined mat-xs">
         {value > 0 ? 'arrow_drop_up' : 'arrow_drop_down'}
       </span>
