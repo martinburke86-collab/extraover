@@ -9,7 +9,7 @@ export default async function VariationsPage(props: { params: Promise<{ id: stri
   const role = await requireProjectRole(params.id, 'viewer')
   await initDB()
   const r = await db.execute({
-    sql: `SELECT * FROM variations WHERE project_id=? ORDER BY ref`,
+    sql: `SELECT * FROM variations WHERE project_id=? AND kind='variation' ORDER BY ref`,
     args: [params.id],
   })
   const codedList = await getVariationCodedSummaries(params.id)

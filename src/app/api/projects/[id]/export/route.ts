@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { approvedValue, claimedValue, expectedRecovery, marginValue } from '@/lib/variationValue'
+import { approvedValue, claimedValue, expectedRecovery, marginValue, isClaim } from '@/lib/variationValue'
 import { initDB, db } from '@/lib/db'
 import { getDashboardKPIs, getTradeSummaries, getPrelimItems } from '@/lib/calculations'
 // @ts-ignore
@@ -116,7 +116,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
   await initDB()
   const pid=params.id
 
-  const [proj,kpis,trades,prelims,variations,ctdRows,committedRows,forecastRows,sCurveRows,costCodes] = await Promise.all([
+  const [proj,kpis,trades,prelims,registers,ctdRows,committedRows,forecastRows,sCurveRows,costCodes] = await Promise.all([
     db.execute({sql:'SELECT * FROM projects WHERE id=?',args:[pid]}).then(r=>r.rows[0] as any),
     getDashboardKPIs(pid),
     getTradeSummaries(pid),
@@ -128,6 +128,10 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
     db.execute({sql:'SELECT * FROM s_curve_rows WHERE project_id=? ORDER BY sort_order',args:[pid]}).then(r=>r.rows as any[]),
     db.execute({sql:`SELECT ${CODE_COLUMNS} FROM cost_codes cc WHERE cc.project_id=? ORDER BY cc.code`,args:[pid]}).then(r=>r.rows as any[]),
   ])
+
+  // Two registers in one table: variations, and claims that are not variations
+  const variations=registers.filter(v=>!isClaim(v))
+  const claims=registers.filter(isClaim)
 
   const wb=new ExcelJS.Workbook()
   wb.creator='ExtraOver'; wb.created=new Date()
@@ -190,6 +194,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
       ['CONTRACT',0,'sub'],
       ['Original Contract Sum',kpis.contractSum,CURR0],
       ['Approved Variations',kpis.approvedVars,CURR0],
+      ...(claims.length?[['Agreed Claims',kpis.agreedClaims,CURR0] as [string,number,string]]:[]),
       ['Adjusted Contract Sum',adjSum,CURR0,true,C.surfLow],
       ['Expected, Not Yet Approved',projSum-adjSum,CURR0],
       ['Projected Contract Sum',projSum,CURR0,true,C.surfLow],
@@ -526,6 +531,36 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
     sc(ws.getCell(`A${r}`),`TOTAL (${variations.length} variations)`,C.goldLt,true,9,C.black,'','left','medium')
     ;([['F',tot(claimedValue)],['G',tot(approvedValue)],['H',tot(expectedRecovery)],['I',tot(v=>Number(v.cost_estimate)||0)],['J',tot(v=>Number(v.cost_actual)||0)],['K',tM]] as [string,number][]).forEach(([c,v])=>
       sc(ws.getCell(`${c}${r}`),v,C.goldLt,true,9,c==='K'?(tM<0?C.negative:C.positive):C.black,CURR0,'right','medium'))
+    ws.getRow(r).height=16
+  }
+
+  // ══════════════════════════════════════════════════
+  // 7b. CLAIMS REGISTER (only when the project has claims)
+  // ══════════════════════════════════════════════════
+  if(claims.length){
+    const ws=wb.addWorksheet('Claims',{views:[{state:'frozen',ySplit:2}]})
+    ws.pageSetup={orientation:'landscape',fitToPage:true}
+    ;[10,32,18,14,14,14,14,12,12,16,16,16,24].forEach((w,i)=>ws.getColumn(i+1).width=w)
+    hdrRow(ws,1,13,`CLAIMS REGISTER - ${projName}`)
+    ;['Ref','Description','Type','Status','Date Notified','Date Submitted','Date Agreed','Days Claimed','Days Awarded','Claimed','Agreed','Expected Recovery','Notes'].forEach((h,i)=>{
+      sc(ws.getCell(`${String.fromCharCode(65+i)}2`),h,i>=9&&i<=11?C.red:C.navy,true,8,C.white,'',i>=7&&i<=11?'right':'left')
+      ws.getRow(2).height=15
+    })
+    const sBg:{[k:string]:string}={Agreed:C.posGreen,Submitted:C.navyLt,'Under Review':C.goldLt,Rejected:C.redLt,Withdrawn:C.surf}
+    let r=3
+    for(const v of claims){
+      ;[v.ref,v.description,v.category,v.status,v.date_notified,v.date_submitted,v.date_approved,v.days_claimed,v.days_awarded,claimedValue(v),approvedValue(v),expectedRecovery(v),v.notes].forEach((val,i)=>{
+        sc(ws.getCell(`${String.fromCharCode(65+i)}${r}`),val??'',
+          i===3?(sBg[v.status]||C.white):C.white,i===0,9,C.black,
+          i>=9&&i<=11?CURR0:(i>=4&&i<=6)?'DD-MMM-YY':undefined,i>=7&&i<=11?'right':'left')
+      })
+      ws.getRow(r).height=15; r++
+    }
+    const tot=(f:(v:any)=>number)=>claims.reduce((s,v)=>s+f(v),0)
+    ws.mergeCells(`A${r}:G${r}`)
+    sc(ws.getCell(`A${r}`),`TOTAL (${claims.length} claims)`,C.goldLt,true,9,C.black,'','left','medium')
+    ;([['H',tot(v=>Number(v.days_claimed)||0),''],['I',tot(v=>Number(v.days_awarded)||0),''],['J',tot(claimedValue),CURR0],['K',tot(approvedValue),CURR0],['L',tot(expectedRecovery),CURR0]] as [string,number,string][]).forEach(([c,v,f])=>
+      sc(ws.getCell(`${c}${r}`),v,C.goldLt,true,9,C.black,f,'right','medium'))
     ws.getRow(r).height=16
   }
 

@@ -5,14 +5,14 @@
 // that the engine does not already hold.
 import { db } from './db'
 import { getTradeSummaries, getDashboardKPIs, getPrelimItems, type TradeSummary, type DashboardKPIs } from './calculations'
-import { approvedValue, claimedValue, expectedRecovery } from './variationValue'
+import { approvedValue, claimedValue, expectedRecovery, isClaim } from './variationValue'
 import { DEFAULT_TERMS, type Terms } from './terminology'
 import { liveOrders } from './committed'
 import { ELEMENT_NAME } from './elementLink'
 
 export const FIGURES = [
   'budget', 'finalValue', 'posted', 'accruals', 'ctd', 'committed', 'forecast',
-  'uncommitted', 'efc', 'pl', 'leftToSpend', 'adjustedSum', 'projectedSum', 'forecastMargin', 'approvedVars', 'expectedUnapproved',
+  'uncommitted', 'efc', 'pl', 'leftToSpend', 'adjustedSum', 'projectedSum', 'forecastMargin', 'approvedVars', 'expectedUnapproved', 'agreedClaims',
   // Whole-project figures from the dashboard engine
   'contractSum', 'originalBudget', 'originalMargin', 'actuals', 'claimed', 'certified', 'received', 'paid',
   'overUnder', 'cashPosition', 'wip', 'employerRetention', 'subRetention', 'netRetention',
@@ -73,7 +73,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     budget: 'Budget', finalValue: 'Projected Value', posted: 'Posted cost', accruals: 'Accruals',
     ctd: terms.costToDate, committed: terms.committed, forecast: `${terms.forecast} sheet`,
     uncommitted: 'Uncommitted', efc: 'EFC', pl: 'Projected P/L', leftToSpend: 'Left to spend',
-    adjustedSum: 'Adjusted Contract Sum', approvedVars: 'Approved Variations', expectedUnapproved: 'Expected, Not Yet Approved', projectedSum: 'Projected Contract Sum',
+    adjustedSum: 'Adjusted Contract Sum', approvedVars: 'Approved Variations', agreedClaims: 'Agreed Claims', expectedUnapproved: 'Expected, Not Yet Approved', projectedSum: 'Projected Contract Sum',
     forecastMargin: 'Forecast Margin',
     contractSum: 'Original Contract Sum', originalBudget: 'Original Budget', originalMargin: 'Original Margin',
     actuals: 'Actuals incl. Accruals', claimed: 'Total Claimed', certified: 'Cumulative Certified',
@@ -86,7 +86,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
   const title = TITLE[figure]
 
   // ── Project figures on the dashboard ─────────────────────────────────────
-  if (figure === 'adjustedSum' || figure === 'projectedSum' || figure === 'forecastMargin' || figure === 'approvedVars' || figure === 'expectedUnapproved') {
+  if (figure === 'adjustedSum' || figure === 'projectedSum' || figure === 'forecastMargin' || figure === 'approvedVars' || figure === 'expectedUnapproved' || figure === 'agreedClaims') {
     const k = await getDashboardKPIs(projectId)
     if (figure === 'forecastMargin') return {
       title, scope: 'Whole project', value: k.forecastMargin,
@@ -98,25 +98,48 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
       ],
     }
     const vars = await db.execute({
-      sql: `SELECT ref, description, status, income_value, approved_value, expected_recovery FROM variations
-            WHERE project_id=? ORDER BY ref`,
+      sql: `SELECT ref, description, status, kind, income_value, approved_value, expected_recovery FROM variations
+            WHERE project_id=? ORDER BY kind DESC, ref`,
       args: [projectId],
     })
-    const all = vars.rows as any[]
+    // Variations and claims are two registers in one table. A project with no
+    // claims reads exactly as it did before there were any
+    const all = (vars.rows as any[]).filter(r => !isClaim(r))
+    const claims = (vars.rows as any[]).filter(isClaim)
     const hasRegister = all.length > 0
+    const hasClaims = claims.length > 0
     const source = hasRegister
       ? { label: `Open ${terms.variations}`, href: `${base}/variations` }
       : { label: 'Open Settings', href: `${base}/settings` }
+    const claimsSource = { label: `Open ${terms.claims}`, href: `${base}/claims` }
+
+    if (figure === 'agreedClaims') {
+      const rows = claims.filter(r => approvedValue(r))
+      return {
+        title, scope: 'Whole project', value: k.agreedClaims, source: claimsSource,
+        rule: 'Sum of the agreed value on the claims register',
+        table: {
+          columns: [{ label: 'Ref', mono: true }, { label: 'Description' }, { label: 'Status' }, { label: title, right: true }],
+          rows: rows.map(r => ({ cells: [String(r.ref), String(r.description ?? ''), String(r.status ?? ''), approvedValue(r)] })),
+          total: ['Total', null, null, sum(rows, approvedValue)],
+        },
+      }
+    }
 
     if (figure === 'approvedVars' || figure === 'expectedUnapproved') {
       const of = figure === 'approvedVars' ? approvedValue : (r: any) => expectedRecovery(r) - approvedValue(r)
-      const value = figure === 'approvedVars' ? k.approvedVars : k.expectedVars - k.approvedVars
-      const rows = all.filter(r => of(r))
+      const value = figure === 'approvedVars' ? k.approvedVars : k.projectedSum - k.adjustedSum
+      // Approved Variations lists variations only. What is expected and not
+      // yet approved takes in claims, as the projected contract sum does
+      const rows = (figure === 'approvedVars' ? all : [...all, ...claims]).filter(r => of(r))
+      // With claims and no variations register, the rows are all claims
+      const listed = hasRegister || (hasClaims && figure === 'expectedUnapproved')
       return {
-        title, scope: 'Whole project', value, source,
-        rule: figure === 'approvedVars' ? 'Sum of the approved value on the register' : 'Expected recovery less approved value, each variation',
-        note: hasRegister ? undefined : 'No register yet. Approved variations are the figure typed in Settings.',
-        table: hasRegister ? {
+        title, scope: 'Whole project', value, source: !hasRegister && listed ? claimsSource : source,
+        rule: figure === 'approvedVars' ? 'Sum of the approved value on the register'
+          : `Expected recovery less approved value, each variation${hasClaims ? ' and claim' : ''}`,
+        note: listed ? undefined : 'No register yet. Approved variations are the figure typed in Settings.',
+        table: listed ? {
           columns: [{ label: 'Ref', mono: true }, { label: 'Description' }, { label: 'Status' }, { label: title, right: true }],
           rows: rows.map(r => ({ cells: [String(r.ref), String(r.description ?? ''), String(r.status ?? ''), of(r)] })),
           total: ['Total', null, null, sum(rows, of)],
@@ -127,8 +150,8 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     if (figure === 'projectedSum') {
       // Every variation that carries a value, so the table adds to the
       // expected recovery and shows what is still unapproved in it
-      const rows = all.filter(r => claimedValue(r) || approvedValue(r) || expectedRecovery(r))
-      const notApproved = k.expectedVars - k.approvedVars
+      const rows = [...all, ...claims].filter(r => claimedValue(r) || approvedValue(r) || expectedRecovery(r))
+      const notApproved = k.projectedSum - k.adjustedSum
       return {
         title, scope: 'Whole project', value: k.projectedSum,
         rule: 'Adjusted Contract Sum plus expected recovery not yet approved',
@@ -139,7 +162,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
             note: hasRegister ? 'Expected recovery less approved' : 'No register yet' },
           { op: '=', label: title, value: k.projectedSum },
         ],
-        table: hasRegister ? {
+        table: hasRegister || hasClaims ? {
           columns: [{ label: 'Ref', mono: true }, { label: 'Description' }, { label: 'Status' },
             { label: 'Claimed', right: true }, { label: 'Approved', right: true },
             { label: 'Expected', right: true }, { label: 'Not yet approved', right: true }],
@@ -155,11 +178,12 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     const rows = all.filter(r => approvedValue(r) !== 0)
     return {
       title, scope: 'Whole project', value: k.adjustedSum,
-      rule: 'Contract sum plus approved variations',
+      rule: hasClaims ? 'Contract sum plus approved variations and agreed claims' : 'Contract sum plus approved variations',
       parts: [
         { op: '',  label: 'Contract sum', value: k.contractSum, note: 'Settings' },
         { op: '+', label: `Approved ${terms.variations.toLowerCase()}`, value: k.approvedVars,
           note: hasRegister ? `${rows.length} in the register` : 'Settings, no register yet' },
+        ...(hasClaims ? [{ op: '+' as const, label: `Agreed ${terms.claims.toLowerCase()}`, value: k.agreedClaims, drill: { figure: 'agreedClaims' as const } }] : []),
         { op: '=', label: title, value: k.adjustedSum },
       ],
       table: hasRegister ? {
@@ -275,7 +299,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
   // ── One variation: the lines coded to it ─────────────────────────────────
   if (figure === 'variationCost') {
     if (!ref.id) return null
-    const vr = await db.execute({ sql: 'SELECT id, ref, description FROM variations WHERE id=? AND project_id=?', args: [ref.id, projectId] })
+    const vr = await db.execute({ sql: 'SELECT id, ref, description, kind FROM variations WHERE id=? AND project_id=?', args: [ref.id, projectId] })
     const v = vr.rows[0] as any
     if (!v) return null
     const [c, o, f] = await Promise.all([
@@ -294,7 +318,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     const total = sum(rows, ([, x]) => n(x.amt))
     return {
       title, scope: `${v.ref} ${v.description ?? ''}`.trim(), value: total,
-      rule: 'Cost, committed and forecast lines coded to this variation',
+      rule: `Cost, committed and forecast lines coded to this ${isClaim(v) ? 'claim' : 'variation'}`,
       table: {
         columns: [{ label: 'Sheet' }, { label: 'Code', mono: true }, { label: 'Description' }, { label: 'Amount', right: true }],
         rows: rows.map(([sheet, x]) => ({ cells: [sheet, String(x.code), String(x.description ?? ''), n(x.amt)] })),

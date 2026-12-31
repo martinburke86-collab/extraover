@@ -14,7 +14,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
   if (!guard.ok) return guard.res
   await initDB()
   const r = await db.execute({
-    sql: `SELECT * FROM variations WHERE project_id=? ORDER BY ref`,
+    sql: `SELECT * FROM variations WHERE project_id=? AND kind='variation' ORDER BY ref`,
     args: [params.id],
   })
 
@@ -60,7 +60,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   let ref = b.ref
   if (!ref) {
     const countR = await db.execute({
-      sql: `SELECT COUNT(*) as n FROM variations WHERE project_id=?`,
+      sql: `SELECT COUNT(*) as n FROM variations WHERE project_id=? AND kind='variation'`,
       args: [params.id],
     })
     const n = Number((countR.rows[0] as any)?.n || 0) + 1
@@ -105,7 +105,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
   const b = await req.json()
 
   const old = await db.execute({
-    sql: `SELECT ref, description, status, income_value, approved_value, expected_recovery, cost_estimate FROM variations WHERE id=? AND project_id=?`,
+    sql: `SELECT ref, description, status, income_value, approved_value, expected_recovery, cost_estimate FROM variations WHERE id=? AND project_id=? AND kind='variation'`,
     args: [b.id, params.id],
   })
   const o = old.rows[0] as any
@@ -120,7 +120,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
           date_instructed=?, date_submitted=?, date_approved=?,
           income_value=?, approved_value=?, expected_recovery=?,
           cost_estimate=?, cost_actual=?, pct_complete=?, notes=?
-          WHERE id=? AND project_id=?`,
+          WHERE id=? AND project_id=? AND kind='variation'`,
     args: [
       b.ref, b.description, b.status,
       b.instructed_by || null, b.category || null,
@@ -154,11 +154,11 @@ export async function DELETE(req: Request, props: { params: Promise<{ id: string
   await initDB()
   const { id } = await req.json()
   const old = await db.execute({
-    sql: `SELECT ref, description FROM variations WHERE id=? AND project_id=?`,
+    sql: `SELECT ref, description FROM variations WHERE id=? AND project_id=? AND kind='variation'`,
     args: [id, params.id],
   })
   const o = old.rows[0] as any
-  await db.execute({ sql: `DELETE FROM variations WHERE id=? AND project_id=?`, args: [id, params.id] })
+  await db.execute({ sql: `DELETE FROM variations WHERE id=? AND project_id=? AND kind='variation'`, args: [id, params.id] })
   if (o) await writeAudit(params.id, 'Variation', 'Deleted', `${o.ref} · ${o.description}`)
   return NextResponse.json({ ok: true })
 }

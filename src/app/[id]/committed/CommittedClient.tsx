@@ -200,7 +200,7 @@ export default function CommittedClient({ lines, costCodes, variations, projectI
               <th style={{ width: 60,  textAlign: 'center' }}>Unit</th>
               <th style={{ width: 120, textAlign: 'right' }}>Unit rate</th>
               <th style={{ width: 130, textAlign: 'right' }}>Total</th>
-              <th style={{ width: 90, textAlign: 'center' }} title="Variation this order is coded to">VO</th>
+              <th style={{ width: 90, textAlign: 'center' }} title="Variation or claim this order is coded to">VO</th>
               <th style={{ width: 40 }}></th>
             </tr>
           </thead>

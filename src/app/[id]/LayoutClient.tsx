@@ -24,6 +24,7 @@ const NAV = [
   { href: 'budget',        label: 'Budget',          icon: 'account_balance',  section: 'Commercial' },
   { href: 'value',         label: 'Value / Claims',  icon: 'payments',         section: 'Commercial' },
   { href: 'variations',    label: 'Variations',      icon: 'difference',       section: 'Commercial' },
+  { href: 'claims',        label: 'Claims Register', icon: 'gavel',            section: 'Commercial' },
   { href: 'cost-to-date',  label: 'Cost to Date',    icon: 'receipt_long',     section: 'Cost ledger' },
   { href: 'committed',     label: 'Committed',       icon: 'shopping_cart',    section: 'Cost ledger' },
   { href: 'forecast',      label: 'Forecast',        icon: 'trending_up',      section: 'Cost ledger' },
@@ -133,6 +134,7 @@ function SidebarContents({
   const navLabels: Record<string, string> = {
     trade:        terms.cvr,
     variations:   terms.variations,
+    claims:       terms.claims,
     prelims:      terms.prelims,
     forecast:     terms.forecast,
     'cost-to-date': terms.costToDate,

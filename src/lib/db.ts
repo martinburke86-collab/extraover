@@ -415,6 +415,12 @@ export async function runMigrations() {
     // every start: it sets the link only, and finds nothing to do once filled
     `ALTER TABLE cost_codes ADD COLUMN trade_id TEXT`,
     relinkSql(false),
+    // v67: claims that are not variations (loss and expense, delay) sit in the
+    // same table, told apart by kind. Every existing row is a variation
+    `ALTER TABLE variations ADD COLUMN kind TEXT NOT NULL DEFAULT 'variation'`,
+    `ALTER TABLE variations ADD COLUMN date_notified TEXT`,
+    `ALTER TABLE variations ADD COLUMN days_claimed REAL`,
+    `ALTER TABLE variations ADD COLUMN days_awarded REAL`,
   ]
   state.migrationFailures = await applyMigrations(cols)
 }

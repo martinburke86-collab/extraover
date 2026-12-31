@@ -20,6 +20,7 @@ export function runHealthChecks(
     prelims?: PrelimsReconciliation
     orphanLines?: { ctd: number; committed: number; forecast: number }
     codesOffElement?: { code: string; trade: string }[]
+    claimsNoNotice?: string[]
     subs?: { name: string; overCertified: boolean; taxExpired: boolean; certified: number; orderValue: number }[]
     migrationFailures?: { statement: string; error: string }[]
   }
@@ -186,7 +187,9 @@ export function runHealthChecks(
   }
 
   // Approved variations with an estimate but no coded cost lines
-  const coded = extras?.variationsCoded ?? []
+  const everyCoded = extras?.variationsCoded ?? []
+  const coded  = everyCoded.filter(v => v.kind !== 'claim')
+  const claims = everyCoded.filter(v => v.kind === 'claim')
   const uncodedApproved = coded.filter(v => v.status === 'Approved' && v.cost_estimate > 0 && v.coded_cost === 0)
   if (uncodedApproved.length > 0) {
     const est = uncodedApproved.reduce((s, v) => s + v.cost_estimate, 0)
@@ -224,6 +227,44 @@ export function runHealthChecks(
       title: `Expected recovery out of range on ${say.length} variation${say.length > 1 ? 's' : ''}`,
       detail: say.slice(0, 3).join(', ') + '. Check the claimed, approved and expected values.',
       href: 'variations',
+    })
+  }
+
+  // The same two tests on claims that are not variations. A delay claim's
+  // cost is often in the prelims weeks, which cannot be coded to it, so value
+  // with no coded cost is a prompt to look and not a warning
+  const claimAhead = claims.filter(v => v.expected - v.approved > 0 && v.coded_cost === 0)
+  if (claimAhead.length > 0) {
+    const val = claimAhead.reduce((s, v) => s + v.expected - v.approved, 0)
+    issues.push({
+      id: 'claims-expected-no-cost', severity: 'info',
+      title: `${euro(val)} expected on claims has no coded cost`,
+      detail: claimAhead.slice(0, 4).map(v => v.ref).join(', ') + ` ${claimAhead.length === 1 ? 'counts' : 'count'} value not yet agreed in the projected contract sum with no cost lines coded. Check the cost behind it is in EFC, for example in the prelims weeks, or code lines to the claim.`,
+      href: 'claims',
+    })
+  }
+  const claimOver  = claims.filter(v => v.expected > v.claimed + 0.5 && v.expected > v.approved + 0.5)
+  const claimUnder = claims.filter(v => v.expected < v.approved - 0.5)
+  if (claimOver.length + claimUnder.length > 0) {
+    const say = [
+      ...claimOver.map(v => `${v.ref} expects ${euro(v.expected)} on a claim of ${euro(v.claimed)}`),
+      ...claimUnder.map(v => `${v.ref} expects ${euro(v.expected)} with ${euro(v.approved)} agreed`),
+    ]
+    issues.push({
+      id: 'claims-expected-range', severity: 'warning',
+      title: `Expected recovery out of range on ${say.length} claim${say.length > 1 ? 's' : ''}`,
+      detail: say.slice(0, 3).join(', ') + '. Check the claimed, agreed and expected values.',
+      href: 'claims',
+    })
+  }
+  // Most contracts bar a claim that was not notified in time
+  const noNotice = extras?.claimsNoNotice ?? []
+  if (noNotice.length > 0) {
+    issues.push({
+      id: 'claims-no-notice', severity: 'warning',
+      title: `${noNotice.length} open claim${noNotice.length > 1 ? 's have' : ' has'} no notice date`,
+      detail: noNotice.slice(0, 4).join(', ') + (noNotice.length > 4 ? ` +${noNotice.length - 4} more` : '') + '. A claim not notified in the time the contract allows can be lost. Enter the date notice was given.',
+      href: 'claims',
     })
   }
 

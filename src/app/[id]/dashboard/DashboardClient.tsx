@@ -446,6 +446,9 @@ export default function DashboardClient({ kpis, trades, projectId, healthIssues,
                     <SubHdr label="Contract" />
                     <DataRow label="Original Contract Sum" curr={kpis.contractSum} figure="contractSum" />
                     <DataRow label="Approved Variations"   curr={kpis.approvedVars} figure="approvedVars" />
+                    {(kpis.agreedClaims !== 0 || kpis.expectedClaims !== 0) && (
+                      <DataRow label="Agreed Claims"       curr={kpis.agreedClaims} figure="agreedClaims" />
+                    )}
                     <DataRow label="Adjusted Contract Sum" curr={adjustedSum}        bold accent="highlight" figure="adjustedSum" />
                     <DataRow label="Expected, Not Yet Approved" curr={unapproved} figure="expectedUnapproved" />
                     <DataRow label="Projected Contract Sum" curr={projectedSum}      bold accent="highlight" figure="projectedSum" />

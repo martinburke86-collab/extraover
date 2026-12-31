@@ -22,10 +22,10 @@ export async function getProjectHealth(projectId: string) {
     getTradeSummaries(projectId),
   ])
 
-  const [projR, lockedPeriods, variationCount, variationsCoded, prelims, subsR, ctd, committed, forecast, adrift] = await Promise.all([
+  const [projR, lockedPeriods, variationCount, variationsCoded, prelims, subsR, ctd, committed, forecast, adrift, claimsR] = await Promise.all([
     db.execute({ sql: 'SELECT gifa FROM projects WHERE id=?', args: [projectId] }),
     count('SELECT COUNT(*) as n FROM report_periods WHERE project_id=? AND locked_at IS NOT NULL', [projectId]),
-    count('SELECT COUNT(*) as n FROM variations WHERE project_id=?', [projectId]),
+    count(`SELECT COUNT(*) as n FROM variations WHERE project_id=? AND kind='variation'`, [projectId]),
     getVariationCodedSummaries(projectId),
     getPrelimsReconciliation(projectId, trades),
     db.execute({
@@ -40,6 +40,12 @@ export async function getProjectHealth(projectId: string) {
     }),
     orphans('cost_lines'), orphans('committed_lines'), orphans('forecast_lines'),
     codesOffElement(projectId),
+    // Open claims with no date of notice to the client
+    db.execute({
+      sql: `SELECT ref FROM variations WHERE project_id=? AND kind='claim'
+              AND status NOT IN ('Agreed','Rejected','Withdrawn') AND (date_notified IS NULL OR date_notified='') ORDER BY ref`,
+      args: [projectId],
+    }),
   ])
 
   const today = new Date().toISOString().slice(0, 10)
@@ -58,6 +64,7 @@ export async function getProjectHealth(projectId: string) {
     lockedPeriods, variationCount, variationsCoded, prelims, subs,
     orphanLines: { ctd, committed, forecast },
     codesOffElement: adrift,
+    claimsNoNotice: (claimsR.rows as any[]).map(r => String(r.ref)),
     migrationFailures: getMigrationFailures(),
   })
 

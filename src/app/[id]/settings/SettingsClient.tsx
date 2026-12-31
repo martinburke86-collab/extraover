@@ -387,6 +387,7 @@ export default function SettingsClient({ project: p, trades, projectId, canEditG
               <div className="grid grid-cols-2 gap-4">
                 {([
                   { key: 'variations',  label: 'Variations',    placeholder: 'e.g. Change Orders' },
+                  { key: 'claims',      label: 'Claims Register', placeholder: 'e.g. Loss and Expense' },
                   { key: 'committed',   label: 'Committed',     placeholder: 'e.g. Subcontracts' },
                   { key: 'costToDate',  label: 'Cost to Date',  placeholder: 'e.g. Actual Cost' },
                   { key: 'prelims',     label: 'Preliminaries', placeholder: 'e.g. General Requirements' },

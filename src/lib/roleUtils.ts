@@ -5,7 +5,7 @@ export type Role = 'owner' | 'editor' | 'viewer'
 
 // Pages visible to each role in the sidebar
 export const VIEWER_PAGES = new Set([
-  'periods', 'dashboard', 'efc-breakdown', 's-curve', 'variations',
+  'periods', 'dashboard', 'efc-breakdown', 's-curve', 'variations', 'claims',
 ])
 
 export const EDITOR_HIDDEN_PAGES = new Set([

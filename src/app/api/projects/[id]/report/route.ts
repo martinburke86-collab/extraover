@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { approvedValue, claimedValue, expectedRecovery, marginValue } from '@/lib/variationValue'
+import { approvedValue, claimedValue, expectedRecovery, marginValue, isClaim } from '@/lib/variationValue'
 import { initDB, db } from '@/lib/db'
 import { getDashboardKPIs, getTradeSummaries, getPrelimItems } from '@/lib/calculations'
 // @ts-ignore
@@ -33,7 +33,7 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) 
     sql: 'SELECT * FROM variations WHERE project_id=? ORDER BY ref',
     args: [params.id],
   })
-  const variations = (varsR.rows as any[]).map(v => ({
+  const variations = (varsR.rows as any[]).filter(v => !isClaim(v)).map(v => ({
     ref:          String(v.ref || ''),
     description:  String(v.description || ''),
     status:       String(v.status || ''),
@@ -46,6 +46,19 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) 
     marginOn:     marginValue(v),
     costEst:      Number(v.cost_estimate) || 0,
     costActual:   Number(v.cost_actual)   || 0,
+  }))
+  // Claims that are not variations (v67)
+  const claims = (varsR.rows as any[]).filter(isClaim).map(v => ({
+    ref:          String(v.ref || ''),
+    description:  String(v.description || ''),
+    status:       String(v.status || ''),
+    type:         v.category ? String(v.category) : null,
+    notified:     v.date_notified ? String(v.date_notified) : null,
+    daysClaimed:  v.days_claimed == null ? null : Number(v.days_claimed),
+    daysAwarded:  v.days_awarded == null ? null : Number(v.days_awarded),
+    income:       claimedValue(v),
+    approved:     approvedValue(v),
+    expected:     expectedRecovery(v),
   }))
 
   // Current period label
@@ -78,6 +91,7 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string }> }) 
     trades,
     prelims,
     variations,
+    claims,
     generatedAt: new Date().toLocaleDateString('en-IE', { day: '2-digit', month: 'long', year: 'numeric' }),
   }
 

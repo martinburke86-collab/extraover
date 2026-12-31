@@ -172,7 +172,7 @@ export default function ForecastClient({ lines, costCodes, variations, elements,
         <td className="px-2 py-1.5">
           <select value={(form as any).variation_id ?? ''}
             onChange={e => setForm(p => ({ ...p, variation_id: e.target.value || null } as any))}
-            title="Variation this line is coded to"
+            title="Variation or claim this line is coded to"
             className="border rounded px-1.5 py-1 text-xs focus:outline-none w-20">
             <option value="">{'\u2013'}</option>
             {variations.map(v => <option key={v.id} value={v.id}>{v.ref}</option>)}

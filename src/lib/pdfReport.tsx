@@ -228,6 +228,7 @@ function SummaryPage({ project, kpis, period, generated }: any) {
         <View style={s.kpiRow}>
           <KpiBox label="Contract sum"       value={money(kpis.contractSum)} />
           <KpiBox label="Approved variations" value={money(kpis.approvedVars)} />
+          {kpis.agreedClaims !== 0 && <KpiBox label="Agreed claims" value={money(kpis.agreedClaims)} />}
           <KpiBox label="Adjusted contract"   value={money(adj)} sub="incl. approved vars" />
           {proj !== adj && <KpiBox label="Projected contract" value={money(proj)} sub="incl. expected recovery" />}
           <KpiBox label="Original budget"     value={money(kpis.originalBudget)} />
@@ -582,6 +583,61 @@ function VariationsPage({ project, variations, period, generated }: any) {
   )
 }
 
+// ── 5b. Claims that are not variations ────────────────────────────────────────
+function ClaimsPage({ project, claims, period, generated }: any) {
+  if (!claims.length) return null
+  const tot = (f: (c: any) => number) => claims.reduce((s: number, c: any) => s + f(c), 0)
+  const days = (n: number | null) => n == null ? '-' : String(Math.round(n))
+  const cols: [string, number, boolean][] = [
+    ['Ref', 0.65, false], ['Description', 2.4, false], ['Type', 1.1, false], ['Status', 0.95, false], ['Notified', 0.85, false],
+    ['Days claimed', 0.8, true], ['Days awarded', 0.8, true], ['Claimed', 1.0, true], ['Agreed', 1.0, true], ['Expected', 1.0, true],
+  ]
+  return (
+    <Page size="A4" orientation="landscape" style={s.page}>
+      <PageHdr project={project} period={period} />
+      <View style={s.body}>
+        <SectionTitle>CLAIMS REGISTER</SectionTitle>
+        <View style={s.kpiRow}>
+          <KpiBox label="Total claims"      value={String(claims.length)} />
+          <KpiBox label="Claimed"           value={money(tot(c => c.income))} />
+          <KpiBox label="Agreed"            value={money(tot(c => c.approved))} color={OLIVE} />
+          <KpiBox label="Expected recovery" value={money(tot(c => c.expected))} />
+        </View>
+        <View style={s.tbl}>
+          <View style={s.thead}>
+            {cols.map(([label, flex, right]) => <Text key={label} style={[s.th, right ? s.thR : {}, { flex }]}>{label}</Text>)}
+          </View>
+          {claims.map((c: any, i: number) => (
+            <View key={i} style={[s.tr, i % 2 === 1 ? s.trAlt : {}]}>
+              <Text style={[s.td, s.tdB, { flex: 0.65, color: SLATE }]}>{c.ref}</Text>
+              <Text style={[s.td, { flex: 2.4 }]}>{c.description}</Text>
+              <Text style={[s.td, { flex: 1.1, fontSize: 6.5, color: SLATE }]}>{c.type || '-'}</Text>
+              <Text style={[s.td, { flex: 0.95 }]}>{c.status}</Text>
+              <Text style={[s.td, { flex: 0.85, fontSize: 6.5 }]}>{c.notified || '-'}</Text>
+              <Text style={[s.td, s.tdR, { flex: 0.8 }]}>{days(c.daysClaimed)}</Text>
+              <Text style={[s.td, s.tdR, { flex: 0.8 }]}>{days(c.daysAwarded)}</Text>
+              <Text style={[s.td, s.tdR, { flex: 1.0 }]}>{money(c.income)}</Text>
+              <Text style={[s.td, s.tdR, { flex: 1.0 }]}>{money(c.approved)}</Text>
+              <Text style={[s.td, s.tdR, { flex: 1.0 }]}>{money(c.expected)}</Text>
+            </View>
+          ))}
+          <View style={s.trTot}>
+            <Text style={[s.td, s.tdB, { flex: 0.65 }]}>-</Text>
+            <Text style={[s.td, s.tdB, { flex: 2.4 }]}>TOTAL</Text>
+            <Text style={[s.td, { flex: 1.1 + 0.95 + 0.85 }]} />
+            <Text style={[s.td, s.tdR, s.tdB, { flex: 0.8 }]}>{days(tot(c => c.daysClaimed ?? 0))}</Text>
+            <Text style={[s.td, s.tdR, s.tdB, { flex: 0.8 }]}>{days(tot(c => c.daysAwarded ?? 0))}</Text>
+            <Text style={[s.td, s.tdR, s.tdB, { flex: 1.0 }]}>{money(tot(c => c.income))}</Text>
+            <Text style={[s.td, s.tdR, s.tdB, { flex: 1.0 }]}>{money(tot(c => c.approved))}</Text>
+            <Text style={[s.td, s.tdR, s.tdB, { flex: 1.0 }]}>{money(tot(c => c.expected))}</Text>
+          </View>
+        </View>
+      </View>
+      <PageFtr project={project} period={period} generated={generated} />
+    </Page>
+  )
+}
+
 // ── 6. Prelims Summary ────────────────────────────────────────────────────────
 function PrelimsPage({ project, prelims, kpis, period, generated }: any) {
   if (!prelims.length) return null
@@ -667,10 +723,10 @@ function PrelimsPage({ project, prelims, kpis, period, generated }: any) {
 }
 
 // ── Main document ─────────────────────────────────────────────────────────────
-export function CVRReport({ project, periodLabel, kpis, trades, prelims, variations, generatedAt }: {
+export function CVRReport({ project, periodLabel, kpis, trades, prelims, variations, claims = [], generatedAt }: {
   project: any; periodLabel: string; kpis: DashboardKPIs
   trades: TradeSummary[]; prelims: PrelimItem[]
-  variations: any[]; generatedAt: string
+  variations: any[]; claims?: any[]; generatedAt: string
 }) {
   return (
     <Document title={`CVR Report - ${project.name}`} author="ExtraOver">
@@ -680,6 +736,9 @@ export function CVRReport({ project, periodLabel, kpis, trades, prelims, variati
       <BudgetPage   project={project} trades={trades} kpis={kpis} period={periodLabel} generated={generatedAt} />
       {variations.length > 0 && (
         <VariationsPage project={project} variations={variations} period={periodLabel} generated={generatedAt} />
+      )}
+      {claims.length > 0 && (
+        <ClaimsPage project={project} claims={claims} period={periodLabel} generated={generatedAt} />
       )}
       {prelims.length > 0 && (
         <PrelimsPage project={project} prelims={prelims} kpis={kpis} period={periodLabel} generated={generatedAt} />

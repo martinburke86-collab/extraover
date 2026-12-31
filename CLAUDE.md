@@ -128,6 +128,16 @@ Write `lump_basis` on every `prelim_items` INSERT.
   variation. It equals the adjusted sum until someone enters an expected value.
 - Unapproved value is counted only as income. Its cost reaches EFC through
   lines coded to the VO, and a check warns when value is counted with no cost.
+- A claim that is not a variation (loss and expense, delay) is a row of the
+  `variations` table with `kind='claim'` (v67), on its own Claims Register
+  page and `claims` route. It carries the same three values, takes cost through
+  the same `variation_id` tag and reaches the contract sums only through
+  `getAdjustedSum()`: agreed claims in the adjusted sum, expected recovery in
+  the projected sum, reported beside the variation figures, never inside them.
+  Every read of `variations` either filters on `kind` or means both registers
+  (the coding lists on the ledgers, `getAdjustedSum`, the coded cost summary).
+  Use `isClaim()` and the status rules in `variationValue.ts`, no status test
+  of your own. Days claimed and awarded are a record only, they move no date.
 
 Projected P/L = projected final value less EFC (v61). Projected final value is
 the projected contract sum (v62), shared to elements by budget (by EFC when no
@@ -146,7 +156,7 @@ for them, and add a health check when two sources can drift.
 
 ### 5. Release discipline
 Every release that goes to main:
-- Bumps `VERSION` in `src/lib/version.ts` (currently `v66`) to the next
+- Bumps `VERSION` in `src/lib/version.ts` (currently `v67`) to the next
   number. The sidebar and the login page both read it.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.

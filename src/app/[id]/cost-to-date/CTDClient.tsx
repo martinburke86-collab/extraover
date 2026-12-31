@@ -224,7 +224,7 @@ export default function CTDClient({ lines, costCodes, variations, accrualSuggest
               <th style={{ width: 120, textAlign: 'right' }}>Accruals</th>
               <th style={{ width: 120, textAlign: 'right' }}>Sub recon</th>
               <th style={{ width: 130, textAlign: 'right' }}>Total CTD</th>
-              <th style={{ width: 90, textAlign: 'center' }} title="Variation this line is coded to">VO</th>
+              <th style={{ width: 90, textAlign: 'center' }} title="Variation or claim this line is coded to">VO</th>
               <th style={{ width: 40 }}></th>
             </tr>
           </thead>
