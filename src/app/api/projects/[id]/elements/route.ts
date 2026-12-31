@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import * as XLSX from 'xlsx'
-import { removeElement } from '@/lib/elements'
+import { removeElement, renameElement, relinkCodes } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { getSession } from '@/lib/getSession'
 import { auditChanges, auditMoney } from '@/lib/audit'
@@ -100,19 +100,22 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
     }
   }
 
+  // A code already carrying a new element's name joins it
+  if (inserted.length) await relinkCodes(params.id)
+
   // Ensure every element has at least one cost code so CTD/Committed entry works immediately
   const codeless = await db.execute({
-    sql: `SELECT t.name, t.code_prefix FROM trades t
+    sql: `SELECT t.id, t.name, t.code_prefix FROM trades t
           WHERE t.project_id=? AND NOT EXISTS
-            (SELECT 1 FROM cost_codes cc WHERE cc.project_id=t.project_id AND cc.trade=t.name)`,
+            (SELECT 1 FROM cost_codes cc WHERE cc.project_id=t.project_id AND cc.trade_id=t.id)`,
     args: [params.id],
   })
   for (const t of codeless.rows as any[]) {
     const prefix = (t.code_prefix && String(t.code_prefix).trim())
       || String(t.name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'GEN'
     await db.execute({
-      sql: `INSERT INTO cost_codes (id, project_id, code, description, trade, category, notes) VALUES (?,?,?,?,?,?,?)`,
-      args: [cuid(), params.id, `${prefix}-GEN`, `${t.name} general`, t.name, 'Subcontractor', null],
+      sql: `INSERT INTO cost_codes (id, project_id, code, description, trade, trade_id, category, notes) VALUES (?,?,?,?,?,?,?,?)`,
+      args: [cuid(), params.id, `${prefix}-GEN`, `${t.name} general`, t.name, t.id, 'Subcontractor', null],
     })
   }
 
@@ -131,7 +134,9 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
   const guard = await requireProjectApi(params.id, 'editor')
   if (!guard.ok) return guard.res
   await initDB()
-  const { tradeId, budget, name, sortOrder } = await req.json()
+  const body = await req.json()
+  const { tradeId, budget, sortOrder } = body
+  const name = String(body.name ?? '').trim()
 
   const oldR = await db.execute({ sql: 'SELECT name, budget FROM trades WHERE id=? AND project_id=?', args: [tradeId, params.id] })
   const old = oldR.rows[0] as any
@@ -139,17 +144,13 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
   const oldName = String(old.name ?? '')
 
   if (name) {
+    // The rename goes first: if the name is taken, nothing else is changed
+    const renamed = await renameElement(params.id, String(tradeId), name)
+    if (!renamed.ok) return NextResponse.json({ error: renamed.error }, { status: 409 })
     await db.execute({
-      sql: 'UPDATE trades SET name=?, sort_order=?, budget=? WHERE id=? AND project_id=?',
-      args: [name, sortOrder ?? 0, budget ?? 0, tradeId, params.id],
+      sql: 'UPDATE trades SET sort_order=?, budget=? WHERE id=? AND project_id=?',
+      args: [sortOrder ?? 0, budget ?? 0, tradeId, params.id],
     })
-    // Cascade name change to cost_codes so CTD/Committed/Forecast joins stay intact
-    if (name !== oldName && oldName) {
-      await db.execute({
-        sql: 'UPDATE cost_codes SET trade=? WHERE project_id=? AND trade=?',
-        args: [name, params.id, oldName],
-      })
-    }
   } else {
     await db.execute({
       sql: 'UPDATE trades SET budget=? WHERE id=? AND project_id=?',

@@ -1,5 +1,6 @@
 import { createClient } from '@libsql/client'
 import path from 'path'
+import { relinkSql } from './elementLink'
 
 // Use Turso hosted DB in production, local SQLite in development
 const isProduction = process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN
@@ -333,7 +334,8 @@ const ALREADY_APPLIED = /duplicate column name/i
 
 // Runs each statement in order. An already-applied one is passed over quietly.
 // Any other error is logged and returned, and the rest still run so the app
-// stays up. Adds only: nothing here drops a table or rewrites a row
+// stays up. Adds only: nothing here drops a table or changes a figure. The one
+// UPDATE in the list fills the cost code element link and nothing else (v66)
 export async function applyMigrations(statements: string[], client: Pick<typeof db, 'execute'> = db): Promise<MigrationFailure[]> {
   const failures: MigrationFailure[] = []
   for (const sql of statements) {
@@ -408,6 +410,11 @@ export async function runMigrations() {
     // status is Approved, and nothing unapproved is counted
     `ALTER TABLE variations ADD COLUMN approved_value REAL`,
     `ALTER TABLE variations ADD COLUMN expected_recovery REAL`,
+    // v66: a cost code is tied to its element by id. The name stays on the
+    // code as a copy. The second statement fills the link from that name on
+    // every start: it sets the link only, and finds nothing to do once filled
+    `ALTER TABLE cost_codes ADD COLUMN trade_id TEXT`,
+    relinkSql(false),
   ]
   state.migrationFailures = await applyMigrations(cols)
 }

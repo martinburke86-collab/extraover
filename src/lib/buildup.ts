@@ -8,6 +8,7 @@ import { getTradeSummaries, getDashboardKPIs, getPrelimItems, type TradeSummary,
 import { approvedValue, claimedValue, expectedRecovery } from './variationValue'
 import { DEFAULT_TERMS, type Terms } from './terminology'
 import { liveOrders } from './committed'
+import { ELEMENT_NAME } from './elementLink'
 
 export const FIGURES = [
   'budget', 'finalValue', 'posted', 'accruals', 'ctd', 'committed', 'forecast',
@@ -335,7 +336,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
   if (code) {
     if (figure !== 'ctd' && figure !== 'committed' && figure !== 'posted' && figure !== 'accruals') return null
     const ccR = await db.execute({
-      sql: 'SELECT id, code, description, trade FROM cost_codes WHERE project_id=? AND code=?', args: [projectId, code],
+      sql: `SELECT cc.id, cc.code, cc.description, ${ELEMENT_NAME} AS trade FROM cost_codes cc WHERE cc.project_id=? AND cc.code=?`, args: [projectId, code],
     })
     const cc = ccR.rows[0] as any
     if (!cc) return null
@@ -373,7 +374,8 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
 
   const t = trades.find(x => x.trade === element)
   if (!t) return null
-  const where = 'cc.trade=?'
+  // Lines are found by the element's id, the link held on each cost code
+  const where = 'cc.trade_id=?'
 
   switch (figure) {
     case 'budget':
@@ -399,7 +401,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
     }
 
     case 'posted': case 'accruals': case 'ctd': {
-      const table = await costTable(projectId, where, [element])
+      const table = await costTable(projectId, where, [t.id])
       return {
         title, scope: element, value: pick[figure](t), table,
         rule: figure === 'ctd' ? 'Posted cost plus accruals plus sub reconciliation' : undefined,
@@ -411,7 +413,7 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
       return {
         title, scope: element, value: t.committed,
         rule: 'Orders still to be invoiced',
-        table: await committedTable(projectId, where, [element]),
+        table: await committedTable(projectId, where, [t.id]),
         source: page('committed', terms.committed),
       }
 
@@ -419,8 +421,8 @@ export async function getBuildup(projectId: string, ref: FigureRef, terms: Terms
       const r = await db.execute({
         sql: `SELECT cc.code, cc.description, f.supplier, f.status, f.total
               FROM forecast_lines f JOIN cost_codes cc ON f.cost_code_id=cc.id
-              WHERE f.project_id=? AND cc.trade=? ORDER BY cc.code, f.sort_order`,
-        args: [projectId, element],
+              WHERE f.project_id=? AND cc.trade_id=? ORDER BY cc.code, f.sort_order`,
+        args: [projectId, t.id],
       })
       const rows = r.rows as any[]
       const total = sum(rows, x => n(x.total))

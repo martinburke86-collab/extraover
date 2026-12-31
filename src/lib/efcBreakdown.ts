@@ -29,12 +29,12 @@ export async function getEfcBreakdown(projectId: string): Promise<EfcBreakdown> 
   const [rows, trades] = await Promise.all([
     db.execute({
       sql: `
-        SELECT cc.id AS cost_code_id, cc.code, cc.description, cc.trade, cc.category,
+        SELECT cc.id AS cost_code_id, cc.code, cc.description, t.name AS trade, cc.category,
                t.sort_order AS trade_sort,
                COALESCE(ctd.total, 0) AS ctd,
                COALESCE(com.total, 0) AS committed
         FROM cost_codes cc
-        JOIN trades t ON t.project_id = cc.project_id AND t.name = cc.trade
+        JOIN trades t ON t.project_id = cc.project_id AND t.id = cc.trade_id
         LEFT JOIN (
           SELECT cost_code_id,
                  SUM(COALESCE(posted_cost,0) + COALESCE(accruals,0) + COALESCE(sub_recon,0)) AS total

@@ -1,6 +1,7 @@
 import { requireProjectRole } from '@/lib/pageAuth'
 import { initDB, db } from '@/lib/db'
 import ForecastClient from './ForecastClient'
+import { ELEMENT_NAME } from '@/lib/elementLink'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,7 +13,7 @@ export default async function ForecastPage(props: { params: Promise<{ id: string
   await initDB()
   const [linesResult, codesResult, varsResult, tradesResult] = await Promise.all([
     db.execute({
-      sql: `SELECT f.*, cc.code as cc_code, cc.description as cc_desc, cc.trade, cc.category, v.ref as variation_ref
+      sql: `SELECT f.*, cc.code as cc_code, cc.description as cc_desc, ${ELEMENT_NAME} AS trade, cc.category, v.ref as variation_ref
             FROM forecast_lines f
             JOIN cost_codes cc ON f.cost_code_id = cc.id
             LEFT JOIN variations v ON f.variation_id = v.id
@@ -20,7 +21,7 @@ export default async function ForecastPage(props: { params: Promise<{ id: string
       args: [params.id],
     }),
     db.execute({
-      sql: `SELECT code, description, trade, category FROM cost_codes WHERE project_id = ? ORDER BY code`,
+      sql: `SELECT cc.code, cc.description, ${ELEMENT_NAME} AS trade, cc.category FROM cost_codes cc WHERE cc.project_id=? ORDER BY cc.code`,
       args: [params.id],
     }),
     db.execute({

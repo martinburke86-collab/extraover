@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import { writeAudit, auditChanges, auditMoney } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { ELEMENT_NAME } from '@/lib/elementLink'
 
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params
@@ -10,12 +11,12 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
   if (!guard.ok) return guard.res
   await initDB()
   const result = await db.execute({
-    sql: `SELECT cl.*, cc.code, cc.description, cc.trade, cc.category, v.ref as variation_ref
+    sql: `SELECT cl.*, cc.code, cc.description, ${ELEMENT_NAME} AS trade, cc.category, v.ref as variation_ref
           FROM cost_lines cl
           JOIN cost_codes cc ON cl.cost_code_id = cc.id
           LEFT JOIN variations v ON cl.variation_id = v.id
           WHERE cl.project_id = ?
-          ORDER BY cc.trade, cc.code`,
+          ORDER BY trade, cc.code`,
     args: [params.id],
   })
   return NextResponse.json(result.rows)

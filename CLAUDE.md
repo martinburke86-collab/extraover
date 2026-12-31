@@ -32,8 +32,15 @@ and value, so treat every change as a production change.
   `getProjectHealth()` gathers the facts and runs them. The dashboard,
   portfolio, Checks page and lock route all use it, never assemble them again
 - `src/lib/elements.ts` `removeElement()` is the only way to delete an element
-  (refused while its codes carry cost); `codesOffElement()` feeds the check.
+  (refused while its codes carry cost) and `renameElement()` the only way to
+  rename one; `codesOffElement()` feeds the check.
   A cost code may only sit on one of the project's elements
+- `src/lib/elementLink.ts` how a code is tied to its element, no database
+  access. The link is `cost_codes.trade_id` (v66). Sum and join on it, never on
+  the name: use `ON_AN_ELEMENT`, and read a code's element name with
+  `ELEMENT_NAME` or `CODE_COLUMNS`. `cost_codes.trade` is a copy of the name,
+  written with the link on every INSERT and never summed on. After adding or
+  renaming elements call `relinkCodes()`
 - `src/lib/orphanLines.ts` lines whose cost code was deleted. Checks lists them
   and `api/.../orphan-lines` moves them to a valid code
 - `CATEGORIES` / `matchCategory` in `src/lib/utils.ts` are the only category list
@@ -139,7 +146,7 @@ for them, and add a health check when two sources can drift.
 
 ### 5. Release discipline
 Every release that goes to main:
-- Bumps `VERSION` in `src/lib/version.ts` (currently `v64`) to the next
+- Bumps `VERSION` in `src/lib/version.ts` (currently `v66`) to the next
   number. The sidebar and the login page both read it.
 - Adds `RELEASE_NOTES_vXX.md` at the repo root (format below).
 - Uses a commit subject of the form `vXX: short summary, comma separated`.
@@ -188,8 +195,8 @@ Every release that goes to main:
   release, tax clearance and insurance expiry on subs.
 - User-facing labels for core sheets can be renamed per project via
   `src/lib/terminology.ts`; use the terms object, not hardcoded strings.
-- Known debt is tracked in `TECHNICAL_DEBT.md`; do not start the trade_id or
-  ORM refactors unprompted.
+- Known debt is tracked in `TECHNICAL_DEBT.md`; do not start the ORM refactor
+  unprompted.
 
 ## Release notes format
     # ExtraOver vXX - Short theme

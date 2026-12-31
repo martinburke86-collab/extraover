@@ -3,6 +3,7 @@ import { calcPrelimAmount, prelimsProgramme, programmeDrift, lumpLooksTwice, asL
 import type { LumpBasis, PrelimsProgramme, ProgrammeDrift } from './prelimCalc'
 import { approvedValue, claimedValue, expectedRecovery } from './variationValue'
 import { liveOrders } from './committed'
+import { ELEMENT_NAME } from './elementLink'
 export { calcPrelimAmount } from './prelimCalc'
 
 export interface PrelimItem {
@@ -102,7 +103,7 @@ export async function getPrelimsProgramme(projectId: string): Promise<PrelimsPro
 
 async function getCodeTotals(projectId: string): Promise<Record<string, CodeTotals>> {
   const r = await db.execute({
-    sql: `SELECT cc.code, cc.trade,
+    sql: `SELECT cc.code, ${ELEMENT_NAME} AS trade,
             COALESCE((SELECT SUM(COALESCE(cl.posted_cost,0) + COALESCE(cl.accruals,0) + COALESCE(cl.sub_recon,0))
                       FROM cost_lines cl WHERE cl.cost_code_id=cc.id AND cl.project_id=cc.project_id), 0) as ctd,
             COALESCE((SELECT SUM(c.total)
@@ -259,31 +260,31 @@ export async function getTradeSummaries(projectId: string): Promise<TradeSummary
 
   // Aggregate CTD by trade
   const ctdR = await db.execute({
-    sql: `SELECT cc.trade,
+    sql: `SELECT cc.trade_id,
             SUM(cl.posted_cost) as posted,
             SUM(cl.accruals)    as accruals,
             SUM(cl.sub_recon)   as sub_recon
           FROM cost_lines cl
           JOIN cost_codes cc ON cl.cost_code_id=cc.id
-          WHERE cl.project_id=? GROUP BY cc.trade`,
+          WHERE cl.project_id=? GROUP BY cc.trade_id`,
     args: [projectId],
   })
 
   // Aggregate Committed by trade
   const commR = await db.execute({
-    sql: `SELECT cc.trade, SUM(c.total) as committed
+    sql: `SELECT cc.trade_id, SUM(c.total) as committed
           FROM committed_lines c
           JOIN cost_codes cc ON c.cost_code_id=cc.id
-          WHERE c.project_id=? AND ${liveOrders('c')} GROUP BY cc.trade`,
+          WHERE c.project_id=? AND ${liveOrders('c')} GROUP BY cc.trade_id`,
     args: [projectId],
   })
 
   // Aggregate Forecast sheet by trade
   const fcstR = await db.execute({
-    sql: `SELECT cc.trade, SUM(f.total) as forecast
+    sql: `SELECT cc.trade_id, SUM(f.total) as forecast
           FROM forecast_lines f
           JOIN cost_codes cc ON f.cost_code_id=cc.id
-          WHERE f.project_id=? GROUP BY cc.trade`,
+          WHERE f.project_id=? GROUP BY cc.trade_id`,
     args: [projectId],
   })
 
@@ -300,18 +301,20 @@ export async function getTradeSummaries(projectId: string): Promise<TradeSummary
   const ctdMap:  Record<string, { posted: number; accruals: number; subRecon: number }> = {}
   const commMap: Record<string, number> = {}
   const fcstMap: Record<string, number> = {}
-  ctdR.rows.forEach(r  => { ctdMap[r.trade  as string] = { posted: Number(r.posted)||0, accruals: Number(r.accruals)||0, subRecon: Number(r.sub_recon)||0 } })
-  commR.rows.forEach(r => { commMap[r.trade as string] = Number(r.committed)||0 })
-  fcstR.rows.forEach(r => { fcstMap[r.trade as string] = Number(r.forecast)||0 })
+  // Keyed by the element's id, the link held on each cost code. Lines on a
+  // code with no element land under a null key and are in no element's total
+  ctdR.rows.forEach(r  => { ctdMap[String(r.trade_id)]  = { posted: Number(r.posted)||0, accruals: Number(r.accruals)||0, subRecon: Number(r.sub_recon)||0 } })
+  commR.rows.forEach(r => { commMap[String(r.trade_id)] = Number(r.committed)||0 })
+  fcstR.rows.forEach(r => { fcstMap[String(r.trade_id)] = Number(r.forecast)||0 })
 
   const rows = tradesR.rows.map(t => {
     const trade   = t.name as string
     const vc      = Number(t.value_certified)  || 0
     const vna     = Number(t.vars_not_agreed)  || 0
     const adj     = Number(t.adjustments)      || 0
-    const ctd     = ctdMap[trade] || { posted: 0, accruals: 0, subRecon: 0 }
+    const ctd     = ctdMap[String(t.id)] || { posted: 0, accruals: 0, subRecon: 0 }
     const totalCTD    = ctd.posted + ctd.accruals + ctd.subRecon
-    const committed   = commMap[trade] || 0
+    const committed   = commMap[String(t.id)] || 0
     const method      = ((t as any).forecast_method as TradeSummary['forecastMethod']) || 'budget_remaining'
     const hardKey     = (t as any).forecast_hard_key != null ? Number((t as any).forecast_hard_key) : null
     const tradeBudget = Number((t as any).budget) || 0  // set per-trade in Settings / CVR Trade
@@ -326,7 +329,7 @@ export async function getTradeSummaries(projectId: string): Promise<TradeSummary
         uncommitted = Math.max(0, tradeBudget - totalCTD - committed)
       }
     } else if (method === 'forecast_sheet') {
-      uncommitted = Math.max(0, (fcstMap[trade] || 0) - totalCTD - committed)
+      uncommitted = Math.max(0, (fcstMap[String(t.id)] || 0) - totalCTD - committed)
     } else if (method === 'hard_key' && hardKey !== null) {
       uncommitted = Math.max(0, hardKey - totalCTD - committed)
     } else {

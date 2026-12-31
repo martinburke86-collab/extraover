@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
-import { elementNames } from '@/lib/elements'
+import { elementIds } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { matchCategory } from '@/lib/utils'
+import { CODE_COLUMNS } from '@/lib/elementLink'
 
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params
@@ -10,7 +11,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
   if (!guard.ok) return guard.res
   await initDB()
   const result = await db.execute({
-    sql: `SELECT * FROM cost_codes WHERE project_id = ? ORDER BY code`,
+    sql: `SELECT ${CODE_COLUMNS} FROM cost_codes cc WHERE cc.project_id = ? ORDER BY cc.code`,
     args: [params.id],
   })
   return NextResponse.json(result.rows)
@@ -28,7 +29,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   const category = matchCategory(body.category)
   if (category === null) return NextResponse.json({ error: 'Pick a category from the list' }, { status: 400 })
   // A code on an element the project does not have is left out of every total
-  if (body.trade && !(await elementNames(params.id)).includes(String(body.trade))) {
+  const tradeId = body.trade ? (await elementIds(params.id)).get(String(body.trade)) ?? null : null
+  if (body.trade && !tradeId) {
     return NextResponse.json({ error: 'Pick an element from the list' }, { status: 400 })
   }
   const dupR = await db.execute({
@@ -37,8 +39,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   if (dupR.rows.length) return NextResponse.json({ error: `Code ${body.code} already exists` }, { status: 409 })
   const id = cuid()
   await db.execute({
-    sql: `INSERT INTO cost_codes (id, project_id, code, description, trade, category, notes) VALUES (?,?,?,?,?,?,?)`,
-    args: [id, params.id, body.code, body.description, body.trade ?? '', category, body.notes ?? null],
+    sql: `INSERT INTO cost_codes (id, project_id, code, description, trade, trade_id, category, notes) VALUES (?,?,?,?,?,?,?,?)`,
+    args: [id, params.id, body.code, body.description, body.trade ?? '', tradeId, category, body.notes ?? null],
   })
   return NextResponse.json({ id })
 }

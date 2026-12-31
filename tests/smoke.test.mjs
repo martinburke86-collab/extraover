@@ -458,7 +458,7 @@ test('an element with cost cannot be removed or lost', async () => {
 
   // Older versions could leave a costed code on a removed element
   const raw = createClient({ url: `file:${app.dbFile}` })
-  await raw.execute({ sql: `UPDATE cost_codes SET trade='Gone' WHERE project_id=? AND code='R1'`, args: [p] })
+  await raw.execute({ sql: `UPDATE cost_codes SET trade='Gone', trade_id=NULL WHERE project_id=? AND code='R1'`, args: [p] })
   raw.close()
   assert.equal(await ctd(), 0)
   const issue = (await dash(p)).healthIssues.find(i => i.id === 'codes-without-element')

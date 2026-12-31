@@ -205,8 +205,8 @@ export async function createDemoProject(ownerUserId: string | null, userName = '
   const addCode = async (c: Code, trade: string) => {
     if (codeId[c.code]) return
     codeId[c.code] = cuid()
-    await run(`INSERT INTO cost_codes (id, project_id, code, description, trade, category, notes) VALUES (?,?,?,?,?,?,NULL)`,
-      [codeId[c.code], id, c.code, c.desc, trade, c.cat])
+    await run(`INSERT INTO cost_codes (id, project_id, code, description, trade, trade_id, category, notes) VALUES (?,?,?,?,?,?,?,NULL)`,
+      [codeId[c.code], id, c.code, c.desc, trade, tradeId[trade] ?? null, c.cat])
   }
   for (const t of TRADES) for (const c of t.codes) await addCode(c, t.name)
   for (const p of PRELIMS) await addCode({ code: p.code, desc: p.desc, cat: p.lump ? 'Subcontractor' : 'Indirect' }, 'Preliminaries')

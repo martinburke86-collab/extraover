@@ -11,6 +11,7 @@
 // an older or newer version still restores; missing columns take defaults.
 
 import { db, cuid } from './db'
+import { relinkSql } from './elementLink'
 
 export const BACKUP_FORMAT = 'extraover-project-backup'
 export const BACKUP_SCHEMA = 1
@@ -39,7 +40,7 @@ const TABLES: { table: string; scope: 'project' | 'period' | 'breakdown' }[] = [
 ]
 
 // Columns holding ids of other rows in the backup
-const LINK_COLUMNS = ['period_id', 'cost_code_id', 'variation_id', 'parent_id', 'subcontractor_id']
+const LINK_COLUMNS = ['period_id', 'cost_code_id', 'variation_id', 'parent_id', 'subcontractor_id', 'trade_id']
 // Links a row cannot exist without; rows whose link is missing are skipped
 const REQUIRED_LINKS: Record<string, string[]> = {
   period_snapshots: ['period_id'],
@@ -159,6 +160,8 @@ export async function restoreProjectBackup(
     }
   }
 
+  // A backup made before v66 holds each code's element by name only
+  stmts.push({ sql: relinkSql(true), args: [projectId] })
   stmts.push({ sql: `INSERT INTO user_projects (id, user_id, project_id, role) VALUES (?,?,?,'owner')`, args: [cuid(), ownerUserId, projectId] })
   stmts.push({
     sql: `INSERT INTO audit_log (id, project_id, category, action, record_label, field, old_value, new_value, user_name)
@@ -167,7 +170,7 @@ export async function restoreProjectBackup(
   })
 
   await db.batch(stmts, 'write')
-  return { id: projectId, name: `${b.tables.projects[0].name} (restored)`, rows: stmts.length - 2, skipped }
+  return { id: projectId, name: `${b.tables.projects[0].name} (restored)`, rows: stmts.length - 3, skipped }
 }
 
 function parentsFirst(rows: Row[]): Row[] {

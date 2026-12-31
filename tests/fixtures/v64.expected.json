@@ -1,0 +1,194 @@
+{
+ "tricky": {
+  "id": "frh36ts2qifmybyk3lr",
+  "kpis": {
+   "efc": 471500,
+   "forecastMargin": 428500,
+   "actualsTotal": 120500
+  },
+  "trades": [
+   {
+    "trade": "Structural Frame",
+    "totalCTD": 45000,
+    "committed": 30000,
+    "uncommitted": 125000,
+    "efc": 200000,
+    "projectedPL": 100000
+   },
+   {
+    "trade": "Upper Floors",
+    "totalCTD": 0,
+    "committed": 0,
+    "uncommitted": 20000,
+    "efc": 20000,
+    "projectedPL": 115000
+   },
+   {
+    "trade": "Roof",
+    "totalCTD": 36500,
+    "committed": 25000,
+    "uncommitted": 0,
+    "efc": 61500,
+    "projectedPL": 118500
+   },
+   {
+    "trade": "Drainage",
+    "totalCTD": 9000,
+    "committed": 6000,
+    "uncommitted": 25000,
+    "efc": 40000,
+    "projectedPL": 20000
+   },
+   {
+    "trade": "Preliminaries",
+    "totalCTD": 30000,
+    "committed": 11000,
+    "uncommitted": 109000,
+    "efc": 150000,
+    "projectedPL": 75000
+   }
+  ],
+  "codesOffElement": "D2, F2, R2, U1. The element was removed or never set, so their cost is in no total.",
+  "breakdown": {
+   "efc": 471500,
+   "lines": [
+    [
+     "F1",
+     "Structural Frame",
+     45000,
+     30000
+    ],
+    [
+     "R1",
+     "Roof",
+     36500,
+     25000
+    ],
+    [
+     "D1",
+     "Drainage",
+     9000,
+     6000
+    ],
+    [
+     "P1",
+     "Preliminaries",
+     30000,
+     11000
+    ]
+   ]
+  }
+ },
+ "twin": {
+  "id": "ilqelkotb7qmybyk3m8",
+  "kpis": {
+   "efc": 780450,
+   "forecastMargin": 119550,
+   "actualsTotal": 487450
+  },
+  "trades": [
+   {
+    "trade": "Structural Frame",
+    "totalCTD": 161000,
+    "committed": 90000,
+    "uncommitted": 0,
+    "efc": 251000,
+    "projectedPL": 46520.66115702479
+   },
+   {
+    "trade": "Upper Floors",
+    "totalCTD": 66700,
+    "committed": 45000,
+    "uncommitted": 0,
+    "efc": 111700,
+    "projectedPL": 22184.297520661174
+   },
+   {
+    "trade": "Roof",
+    "totalCTD": 130500,
+    "committed": 75000,
+    "uncommitted": 0,
+    "efc": 205500,
+    "projectedPL": -26987.60330578513
+   },
+   {
+    "trade": "Drainage",
+    "totalCTD": 39250,
+    "committed": 18000,
+    "uncommitted": 0,
+    "efc": 57250,
+    "projectedPL": 2254.132231404961
+   },
+   {
+    "trade": "Preliminaries",
+    "totalCTD": 90000,
+    "committed": 33000,
+    "uncommitted": 27000,
+    "efc": 150000,
+    "projectedPL": 73140.4958677686
+   },
+   {
+    "trade": "Twin Only",
+    "totalCTD": 0,
+    "committed": 0,
+    "uncommitted": 5000,
+    "efc": 5000,
+    "projectedPL": 2438.01652892562
+   }
+  ],
+  "codesOffElement": null,
+  "breakdown": {
+   "efc": 780450,
+   "lines": [
+    [
+     "F1",
+     "Structural Frame",
+     125000,
+     90000
+    ],
+    [
+     "F2",
+     "Structural Frame",
+     36000,
+     0
+    ],
+    [
+     "U1",
+     "Upper Floors",
+     66700,
+     45000
+    ],
+    [
+     "R1",
+     "Roof",
+     106500,
+     75000
+    ],
+    [
+     "R2",
+     "Roof",
+     24000,
+     0
+    ],
+    [
+     "D1",
+     "Drainage",
+     27000,
+     18000
+    ],
+    [
+     "D2",
+     "Drainage",
+     12250,
+     0
+    ],
+    [
+     "P1",
+     "Preliminaries",
+     90000,
+     33000
+    ]
+   ]
+  }
+ }
+}

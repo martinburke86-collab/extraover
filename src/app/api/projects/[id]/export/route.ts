@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { marginRag, MARGIN_RAG } from '@/lib/utils'
 import { isCancelled } from '@/lib/committed'
+import { ELEMENT_NAME, CODE_COLUMNS } from '@/lib/elementLink'
 
 const C = {
   navy:'FF1e3a5f', navyMid:'FF2d4f7a', navyLt:'FFdae2fd',
@@ -121,11 +122,11 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
     getTradeSummaries(pid),
     getPrelimItems(pid),
     db.execute({sql:'SELECT * FROM variations WHERE project_id=? ORDER BY ref',args:[pid]}).then(r=>r.rows as any[]),
-    db.execute({sql:`SELECT cl.*,cc.code,cc.description as cc_desc,cc.trade,cc.category FROM cost_lines cl JOIN cost_codes cc ON cl.cost_code_id=cc.id WHERE cl.project_id=? ORDER BY cc.trade,cc.code`,args:[pid]}).then(r=>r.rows as any[]),
-    db.execute({sql:`SELECT c.*,cc.code,cc.description as cc_desc,cc.trade FROM committed_lines c JOIN cost_codes cc ON c.cost_code_id=cc.id WHERE c.project_id=? ORDER BY cc.trade,cc.code`,args:[pid]}).then(r=>r.rows as any[]),
-    db.execute({sql:`SELECT f.*,cc.code as cc_code,cc.description as cc_desc,cc.trade FROM forecast_lines f JOIN cost_codes cc ON f.cost_code_id=cc.id WHERE f.project_id=? ORDER BY f.sort_order`,args:[pid]}).then(r=>r.rows as any[]),
+    db.execute({sql:`SELECT cl.*,cc.code,cc.description as cc_desc,${ELEMENT_NAME} AS trade,cc.category FROM cost_lines cl JOIN cost_codes cc ON cl.cost_code_id=cc.id WHERE cl.project_id=? ORDER BY trade,cc.code`,args:[pid]}).then(r=>r.rows as any[]),
+    db.execute({sql:`SELECT c.*,cc.code,cc.description as cc_desc,${ELEMENT_NAME} AS trade FROM committed_lines c JOIN cost_codes cc ON c.cost_code_id=cc.id WHERE c.project_id=? ORDER BY trade,cc.code`,args:[pid]}).then(r=>r.rows as any[]),
+    db.execute({sql:`SELECT f.*,cc.code as cc_code,cc.description as cc_desc,${ELEMENT_NAME} AS trade FROM forecast_lines f JOIN cost_codes cc ON f.cost_code_id=cc.id WHERE f.project_id=? ORDER BY f.sort_order`,args:[pid]}).then(r=>r.rows as any[]),
     db.execute({sql:'SELECT * FROM s_curve_rows WHERE project_id=? ORDER BY sort_order',args:[pid]}).then(r=>r.rows as any[]),
-    db.execute({sql:'SELECT * FROM cost_codes WHERE project_id=? ORDER BY code',args:[pid]}).then(r=>r.rows as any[]),
+    db.execute({sql:`SELECT ${CODE_COLUMNS} FROM cost_codes cc WHERE cc.project_id=? ORDER BY cc.code`,args:[pid]}).then(r=>r.rows as any[]),
   ])
 
   const wb=new ExcelJS.Workbook()

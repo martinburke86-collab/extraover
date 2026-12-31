@@ -1,6 +1,7 @@
 import { requireProjectRole } from '@/lib/pageAuth'
 import { initDB, db } from '@/lib/db'
 import CommittedClient from './CommittedClient'
+import { ELEMENT_NAME } from '@/lib/elementLink'
 export const dynamic = 'force-dynamic'
 
 export default async function CommittedPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ element?: string }> }) {
@@ -11,13 +12,13 @@ export default async function CommittedPage(props: { params: Promise<{ id: strin
   await initDB()
   const [linesResult, codesResult, varsResult] = await Promise.all([
     db.execute({
-      sql: `SELECT c.*, cc.code, cc.description, cc.trade, cc.category
+      sql: `SELECT c.*, cc.code, cc.description, ${ELEMENT_NAME} AS trade, cc.category
             FROM committed_lines c JOIN cost_codes cc ON c.cost_code_id = cc.id
-            WHERE c.project_id=? ORDER BY cc.trade, cc.code`,
+            WHERE c.project_id=? ORDER BY trade, cc.code`,
       args: [params.id],
     }),
     db.execute({
-      sql: `SELECT code, description, trade, category FROM cost_codes WHERE project_id=? ORDER BY code`,
+      sql: `SELECT cc.code, cc.description, ${ELEMENT_NAME} AS trade, cc.category FROM cost_codes cc WHERE cc.project_id=? ORDER BY cc.code`,
       args: [params.id],
     }),
     db.execute({

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import * as XLSX from 'xlsx'
-import { elementNames } from '@/lib/elements'
+import { elementIds } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { matchCategory } from '@/lib/utils'
 
@@ -52,7 +52,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
 
   // ══════════════════════════════════════════════════════════════════════
   if (type === 'cost-codes') {
-    const elements = new Map((await elementNames(pid)).map(n => [n.toLowerCase(), n]))
+    const ids = await elementIds(pid)
+    const elements = new Map([...ids.keys()].map(n => [n.toLowerCase(), n]))
     for (let i = 0; i < norm.length; i++) {
       const r    = norm[i]
       const code = String(r.code ?? r.cost_code ?? '').trim()
@@ -71,13 +72,14 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
       try {
         // A blank or missing column keeps what the code already has
         await db.execute({
-          sql:  `INSERT INTO cost_codes (id, project_id, code, description, trade, category, notes) VALUES (?,?,?,?,?,?,?)
+          sql:  `INSERT INTO cost_codes (id, project_id, code, description, trade, trade_id, category, notes) VALUES (?,?,?,?,?,?,?,?)
                  ON CONFLICT(project_id, code) DO UPDATE SET
                    description=excluded.description,
                    trade=COALESCE(NULLIF(excluded.trade, ''), trade),
+                   trade_id=COALESCE(excluded.trade_id, trade_id),
                    category=COALESCE(NULLIF(excluded.category, ''), category),
                    notes=COALESCE(excluded.notes, notes)`,
-          args: [cuid(), pid, code, desc, trade, category ?? '', notes || null],
+          args: [cuid(), pid, code, desc, trade, ids.get(trade) ?? null, category ?? '', notes || null],
         })
         inserted++
       } catch (e: any) {

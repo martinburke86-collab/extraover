@@ -37,7 +37,7 @@ export default async function ChecksPage(props: { params: Promise<{ id: string }
   ] = await Promise.all([
     n(`SELECT COUNT(*) FROM cost_codes cc WHERE cc.project_id=? AND NOT ${ON_AN_ELEMENT}`, [pid]),
     n(`SELECT COUNT(*) FROM cost_codes WHERE project_id=? AND (category IS NULL OR category='')`, [pid]),
-    n(`SELECT COUNT(*) FROM trades t WHERE t.project_id=? AND t.value_certified=0 AND EXISTS (SELECT 1 FROM cost_lines cl JOIN cost_codes cc ON cl.cost_code_id=cc.id WHERE cc.trade=t.name AND cc.project_id=t.project_id AND cl.posted_cost>0)`, [pid]),
+    n(`SELECT COUNT(*) FROM trades t WHERE t.project_id=? AND t.value_certified=0 AND EXISTS (SELECT 1 FROM cost_lines cl JOIN cost_codes cc ON cl.cost_code_id=cc.id WHERE cc.trade_id=t.id AND cc.project_id=t.project_id AND cl.posted_cost>0)`, [pid]),
     n(`SELECT CASE WHEN contract_sum=0 OR contract_sum IS NULL THEN 1 ELSE 0 END FROM projects WHERE id=?`, [pid]),
     n(`SELECT CASE WHEN (revised_start IS NULL OR revised_finish IS NULL) THEN 1 ELSE 0 END FROM projects WHERE id=?`, [pid]),
     n(`SELECT COUNT(*) FROM cost_codes WHERE project_id=?`, [pid]),

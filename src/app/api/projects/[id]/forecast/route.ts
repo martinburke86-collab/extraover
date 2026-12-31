@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { db, initDB, cuid } from '@/lib/db'
 import { writeAudit, auditChanges, auditMoney } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { ELEMENT_NAME } from '@/lib/elementLink'
 
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params
@@ -10,7 +11,7 @@ export async function GET(_: Request, props: { params: Promise<{ id: string }> }
   if (!guard.ok) return guard.res
   await initDB()
   const result = await db.execute({
-    sql: `SELECT f.*, cc.code, cc.description, cc.trade, cc.category, v.ref as variation_ref
+    sql: `SELECT f.*, cc.code, cc.description, ${ELEMENT_NAME} AS trade, cc.category, v.ref as variation_ref
           FROM forecast_lines f
           JOIN cost_codes cc ON f.cost_code_id = cc.id
           LEFT JOIN variations v ON f.variation_id = v.id

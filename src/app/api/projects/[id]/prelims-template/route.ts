@@ -290,19 +290,20 @@ export async function POST(_: Request, props: { params: Promise<{ id: string }> 
   // Register the template's codes under the project's Preliminaries trade so
   // costs can be posted to them; existing codes are left exactly as they are
   const tradeR = await db.execute({
-    sql: `SELECT name FROM trades WHERE project_id=? AND (forecast_method='prelims' OR LOWER(name) LIKE 'prelim%')
+    sql: `SELECT id, name FROM trades WHERE project_id=? AND (forecast_method='prelims' OR LOWER(name) LIKE 'prelim%')
           ORDER BY (forecast_method='prelims') DESC LIMIT 1`,
     args: [params.id],
   })
   const prelimsTrade = tradeR.rows.length ? String((tradeR.rows[0] as any).name) : 'Preliminaries'
+  const prelimsTradeId = tradeR.rows.length ? String((tradeR.rows[0] as any).id) : null
   const category: Record<string, string> = { '1': 'Labour', '3': 'Subcontractor', '6': 'Plant', '7': 'Subcontractor' }
 
   let sortOrder = 0, codesAdded = 0
   for (const item of TEMPLATE) {
     const r = await db.execute({
-      sql: `INSERT OR IGNORE INTO cost_codes (id, project_id, code, description, trade, category, notes)
-            VALUES (?,?,?,?,?,?,'Prelims template')`,
-      args: [cuid(), params.id, item.code, item.description, prelimsTrade, category[item.code[2]] ?? 'Indirect'],
+      sql: `INSERT OR IGNORE INTO cost_codes (id, project_id, code, description, trade, trade_id, category, notes)
+            VALUES (?,?,?,?,?,?,?,'Prelims template')`,
+      args: [cuid(), params.id, item.code, item.description, prelimsTrade, prelimsTradeId, category[item.code[2]] ?? 'Indirect'],
     })
     codesAdded += r.rowsAffected
     await db.execute({

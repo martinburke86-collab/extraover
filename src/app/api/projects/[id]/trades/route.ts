@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { db, initDB } from '@/lib/db'
 import { auditChanges, writeAudit, auditMoney } from '@/lib/audit'
 import { requireProjectApi } from '@/lib/apiAuth'
+import { renameElement } from '@/lib/elements'
 
 export async function GET(_: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params
@@ -35,7 +36,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
   // entered once, on the Budget page (elements route).
   const has = (k: string) => body[k] !== undefined
   const oldName         = String(o.name ?? '')
-  const newName         = has('name') && body.name ? String(body.name) : oldName
+  const newName         = has('name') && String(body.name ?? '').trim() ? String(body.name).trim() : oldName
   const valueCertified  = has('valueCertified')  ? Number(body.valueCertified) || 0 : Number(o.value_certified) || 0
   const varsNotAgreed   = has('varsNotAgreed')   ? Number(body.varsNotAgreed)  || 0 : Number(o.vars_not_agreed) || 0
   const adjustments     = has('adjustments')     ? Number(body.adjustments)    || 0 : Number(o.adjustments) || 0
@@ -44,23 +45,20 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     ? (body.forecastHardKey === null ? null : Number(body.forecastHardKey) || 0)
     : (o.forecast_hard_key ?? null)
 
+  // The rename goes first: if the name is taken, nothing else is changed. The
+  // element's cost codes follow by their link, in the same write
+  if (newName !== oldName) {
+    const renamed = await renameElement(params.id, String(tradeId), newName)
+    if (!renamed.ok) return NextResponse.json({ error: renamed.error }, { status: 409 })
+  }
+
   await db.execute({
     sql: `UPDATE trades SET
-            name=?,
             value_certified=?, vars_not_agreed=?, adjustments=?,
             forecast_method=?, forecast_hard_key=?
           WHERE id=? AND project_id=?`,
-    args: [newName, valueCertified, varsNotAgreed, adjustments, forecastMethod, forecastHardKey, tradeId, params.id],
+    args: [valueCertified, varsNotAgreed, adjustments, forecastMethod, forecastHardKey, tradeId, params.id],
   })
-
-  // CASCADE rename to cost_codes, this keeps the
-  // CTD/Committed/Forecast aggregations working after a rename
-  if (newName !== oldName && oldName) {
-    await db.execute({
-      sql: `UPDATE cost_codes SET trade=? WHERE project_id=? AND trade=?`,
-      args: [newName, params.id, oldName],
-    })
-  }
 
   const session  = await getSession()
   const userName = session?.name ?? 'Unknown'

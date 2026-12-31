@@ -33,15 +33,12 @@ All DB rows are typed as `any` and values are manually cast with `Number()`, `St
 - Prisma or Drizzle would give this for free if a full ORM migration is ever done
 
 ### 3. Cost codes reference trade by name, not foreign key
-**Files:** `src/lib/db.ts` schema, `src/lib/calculations.ts`, `src/app/[id]/efc-breakdown/page.tsx`
+**Done in v66.** `cost_codes.trade_id` holds the element's id and every sum and join uses it (`src/lib/elementLink.ts`). The name stays on the code as a copy.
 
-`cost_codes.trade` is a plain text column matched by string equality against `trades.name`. If a trade is renamed, all associated cost codes silently break in aggregations.
-
-**Fix:**
-- Add `trade_id TEXT` to `cost_codes` referencing `trades.id`
-- Migrate existing data to populate `trade_id` from the name match
-- Update all JOIN queries in calculations.ts and API routes to use `trade_id`
-- This is a significant refactor — do in a dedicated sprint when feature set is stable
+Still held by element name, not id:
+- `cashflow_bands.trade_name` and `cashflow_month_overrides.trade_name`. `renameElement()` moves them with a rename, but removing an element leaves its rows behind
+- `period_snapshots.trade_pl`, a JSON snapshot keyed by element name. A renamed element shows no earlier figure on the Periods page
+- There is no rename on screen yet. The API renames safely; a rename cell on the Budget page should deal with the snapshot keys first
 
 ---
 

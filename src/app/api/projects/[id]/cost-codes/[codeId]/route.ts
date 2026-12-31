@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { db, initDB } from '@/lib/db'
-import { elementNames } from '@/lib/elements'
+import { elementIds } from '@/lib/elements'
 import { requireProjectApi } from '@/lib/apiAuth'
 import { matchCategory } from '@/lib/utils'
+import { ELEMENT_NAME } from '@/lib/elementLink'
 
 export async function PATCH(req: Request, props: { params: Promise<{ id: string; codeId: string }> }) {
   const params = await props.params
@@ -15,11 +16,18 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string;
     return NextResponse.json({ error: 'Pick a category from the list' }, { status: 400 })
   }
   // Moving a code to an element the project does not have would hide its cost.
-  // An unchanged element is let through so older codes can still be edited
+  // A name that is not an element is let through only when it is the one the
+  // code already shows, so older codes can still be edited: the name and the
+  // link are then both left as they are
+  let move: { name: string; id: string } | null = null
   if (b.trade) {
-    const nowR = await db.execute({ sql: `SELECT trade FROM cost_codes WHERE id=? AND project_id=?`, args: [params.codeId, params.id] })
-    if (String((nowR.rows[0] as any)?.trade ?? '') !== String(b.trade) && !(await elementNames(params.id)).includes(String(b.trade))) {
-      return NextResponse.json({ error: 'Pick an element from the list' }, { status: 400 })
+    const id = (await elementIds(params.id)).get(String(b.trade))
+    if (id) move = { name: String(b.trade), id }
+    else {
+      const nowR = await db.execute({ sql: `SELECT ${ELEMENT_NAME} AS trade FROM cost_codes cc WHERE cc.id=? AND cc.project_id=?`, args: [params.codeId, params.id] })
+      if (String((nowR.rows[0] as any)?.trade ?? '') !== String(b.trade)) {
+        return NextResponse.json({ error: 'Pick an element from the list' }, { status: 400 })
+      }
     }
   }
   const dupR = await db.execute({
@@ -29,10 +37,11 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string;
   if (dupR.rows.length) return NextResponse.json({ error: `Code ${b.code} already exists` }, { status: 409 })
   // Only the fields sent are changed, so one cell can be saved on its own
   await db.execute({
-    sql: `UPDATE cost_codes SET code=COALESCE(?, code), description=COALESCE(?, description), trade=COALESCE(?, trade),
+    sql: `UPDATE cost_codes SET code=COALESCE(?, code), description=COALESCE(?, description),
+            trade=COALESCE(?, trade), trade_id=COALESCE(?, trade_id),
             category=COALESCE(?, category), notes=CASE WHEN ? THEN ? ELSE notes END
           WHERE id=? AND project_id=?`,
-    args: [b.code ?? null, b.description ?? null, b.trade ?? null, category,
+    args: [b.code ?? null, b.description ?? null, move?.name ?? null, move?.id ?? null, category,
            'notes' in b ? 1 : 0, b.notes || null, params.codeId, params.id],
   })
   return NextResponse.json({ ok: true })
